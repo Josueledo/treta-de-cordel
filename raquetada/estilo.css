@@ -61,3 +61,6 @@ ul{padding-left:18px;display:grid;gap:8px;font-size:15px}
 #menu section[data-t=perfil]{max-height:100%;overflow-y:auto}
 .versao{text-align:center;font-size:13px;font-weight:700;opacity:.7}
 #on-ok fieldset{margin-bottom:12px}#menu .melhor button{font-size:15px;line-height:1.1;padding:4px}
+.gp.smash{background:#ffe14d!important;color:#17131f;animation:smash .32s ease-in-out infinite alternate}
+.gp.smash::after{content:"SMASH";position:absolute;top:-30px;left:50%;transform:translateX(-50%);background:#17131f;color:#ffe14d;font-size:13px;padding:5px 8px;border-radius:8px;white-space:nowrap}
+@keyframes smash{from{box-shadow:0 5px 0 #17131f,0 0 0 0 #ffe14d}to{box-shadow:0 5px 0 #17131f,0 0 0 14px #ffe14d88;transform:scale(1.1)}}

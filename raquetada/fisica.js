@@ -38,7 +38,7 @@ export function golpear(e) {
     efeito = .45 + .55 * pow; g = 5 * (1 + .4 * efeito); ty = .98 + .24 * e.ay;
     T = mix(.64, .39, pow) * (perfeito ? .93 : 1) * pressa;
     // bola alta + força máxima + tempo perfeito = mega smash
-    if (!e.saque && z > .4 && e.pow >= .95 && perfeito) { nome = 'mega'; T *= .7; g *= 1.5; ax = e.ax * 1.3; efeito = 1.6; }
+    if (!e.saque && z > .4 && e.pow >= .95 && perfeito) { nome = 'mega'; T *= .52; g *= 1.9; ax = e.ax * 1.5; efeito = 1.6; }
     else if (!e.saque && z > .36) { nome = 'smash'; T *= .8; }
     // bola cortada puxa para baixo: só sobe com força
     err = e.inc < 0 ? e.inc * 1.0 * (1 - .9 * pow) : e.inc * .12;

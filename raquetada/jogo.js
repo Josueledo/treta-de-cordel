@@ -1,10 +1,10 @@
 // Turnos, comandos, telas e sincronização online.
-import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS } from './fisica.js?v=3';
-import { criarCena, CORES } from './cena.js?v=3';
-import { som, ligarSom, silenciar } from './som.js?v=3';
-import { abrirSala } from './rede.js?v=3';
+import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS } from './fisica.js?v=4';
+import { criarCena, CORES } from './cena.js?v=4';
+import { som, ligarSom, silenciar } from './som.js?v=4';
+import { abrirSala } from './rede.js?v=4';
 
-const VERSAO = 3, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
+const VERSAO = 4, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
 const $ = id => document.getElementById(id), cena = criarCena($('tela'));
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('raquetada:' + k); localStorage.setItem('raquetada:' + k, v); } catch { return null; } };
 const toque = () => matchMedia('(pointer:coarse)').matches;
@@ -67,14 +67,14 @@ function bater(l, e, limpo) {
 }
 function aplicar(e, remoto) {
   const tr = golpear(e), antes = J.b;
-  J.tr = tr; J.tb = 0; J.n++; J.fase = 'jogo'; J.lanca = null; J.naMao = null; J.cor = tr.nome; J.taxa = 1; J.soou = 0; if (!e.saque) J.rali++;
+  J.smash = null; J.tr = tr; J.tb = 0; J.n++; J.fase = 'jogo'; J.lanca = null; J.naMao = null; J.cor = tr.nome; J.taxa = 1; J.soou = 0; if (!e.saque) J.rali++;
   J.off = remoto && antes ? { x: antes.x - e.x, y: antes.y - e.y, z: antes.z - e.z, k: 1 } : null;
   // quem bateu vê a bola ir um tico mais devagar; assim o rival sempre a recebe no tempo real
   if (sala && emJogo && !remoto) { const c = contato(tr, J.p[1 - e.lado].x, J.p[1 - e.lado].y), D = c ? c.t : tr.fim.t; J.taxa = D / (D + Math.min(.45, rtt) * RITMO); }
   cabeca[1 - e.lado] = {};
   cena.golpe(e.lado, { x: e.x, y: e.y, z: e.z, g: e.g, nome: tr.nome });
   const limpo = tr.perfeito && !e.saque;
-  if (tr.nome === 'mega') { J.congela = .24; ouvir('mega'); cena.mega(e, e.lado); vibrar([30, 40, 60]); }
+  if (tr.nome === 'mega') { J.congela = .3; ouvir('mega'); cena.mega(e, e.lado); vibrar([30, 40, 60]); }
   else if (tr.nome === 'balao') ouvir('bate', .2);
   else if (tr.nome === 'smash') { ouvir('smash'); cena.tremer(1.1); cena.estalo(e, CORES.smash, 12); dizer(e.lado, 'Smash!', '#ff3b1f', { tam: .34 }); }
   else if (limpo) { ouvir('perfeito'); cena.tremer(.5); cena.estalo(e, '#ffe14d'); } else ouvir('bate', e.pow);
@@ -152,7 +152,7 @@ function passo(real) {
     for (const q of tr.quiques) if (antes < q.t && J.tb >= q.t) { ouvir('quique'); cena.quique(q); if (tr.nome === 'mega') { cena.impacto(q); ouvir('smash'); } }
     if (J.fase === 'jogo') {
       const c = contato(tr, J.p[r].x, J.p[r].y);
-      J.smash = tr.balao && humano(r) && c && J.tb < c.t ? contato(tr, 0, Math.abs(J.p[r].y)) : null;
+      J.smash = tr.balao && humano(r) && c && J.tb < c.t + .05 ? contato(tr, 0, Math.abs(J.p[r].y)) : null; J.smashDe = r;
       if (c && J.p[r].recupera <= 0) { if (Math.abs(c.x - J.p[r].x) > .1) J.p[r].mao = Math.sign(c.x - J.p[r].x); if (guia && humano(r) && c.t - J.tb < .5 && J.tb < c.t + JANELA.max) J.guia = c.t - J.tb; }
       // quem recebe é quem decide o ponto: não existe placar diferente nos dois aparelhos
       if (J.tb >= tr.fim.t && meu(r)) ponto(tr.fim.tipo === 'ponto' ? tr.lado : r, tr.fim.tipo);
@@ -173,11 +173,13 @@ function terminar() {
   $('fim-p').textContent = par(J.melhor > 1 ? J.jogos : J.placar);
   $('fim-s').textContent = J.melhor > 1 ? `Games ganhos · melhor de ${J.melhor} · último game ${par(J.placar)}` : ''; $('revanche').disabled = false; querRev = [false, false]; tela('fim');
 }
-let envio = 0;
+let envio = 0, smashBtn = -1;
 function quadro(t) {
   const real = Math.min(.05, (t - ultimo) / 1000); ultimo = t;
   if (!parado) { const n = Math.ceil(real / .009); for (let i = 0; i < n; i++) passo(real / n); }
   if (sala && emJogo && (envio += real) > .045) { envio = 0; const l = dono ? 0 : 1, p = J.p[l]; sala.enviar({ t: 'p', x: +p.x.toFixed(3), y: +p.y.toFixed(3), g: p.carga?.g || 0 }); }
+  const sm = J.smash && J.fase === 'jogo' ? (modo === 'local' ? J.smashDe : 0) : -1;
+  if (sm !== smashBtn) { smashBtn = sm; for (const i of [0, 1]) $('ctl' + i).querySelector('[data-g=drive]').classList.toggle('smash', i === sm); }
   const hc = $('ctl0').hidden ? 0 : $('ctl0').offsetHeight, menu = modo === 'demo' && $('menu').dataset.t === 'inicio';
   cena.desenhar(J, parado ? 0 : real, { vira, face, topo: face ? hc : 8, base: menu ? Math.min(390, innerHeight * .48) : hc || 8 });
   requestAnimationFrame(quadro);
