@@ -26,6 +26,7 @@ export const som = (nome, k = .5) => {
     quique: () => { tom('sine', 1250, 900, .05, .35); tom('triangle', 2400, 1800, .025, .12); },
     bate: () => { tom('triangle', 620 + k * 260, 300, .07, .5); sopro(1800, 700, .05, .3); },
     perfeito: () => { tom('triangle', 980, 380, .09, .6); tom('sine', 1960, 1900, .28, .14); sopro(3200, 900, .1, .5); },
+    mega: () => { tom('sine', 180, 35, .5, 1); tom('square', 1400, 120, .22, .25); tom('sawtooth', 90, 40, .45, .25); sopro(6000, 300, .4, .9); },
     smash: () => { tom('sine', 240, 60, .2, .9); tom('square', 900, 200, .06, .2); sopro(4000, 500, .18, .7); },
     ar: () => sopro(900, 2600, .16, .3),
     passo: () => sopro(3000, 4200, .06, .1),

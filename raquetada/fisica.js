@@ -21,6 +21,8 @@ export function golpear(e) {
   let { x, z } = e, y = Y0, t0 = 0, err = 0, T, g, efeito, ty, ax = 0, nome = e.g;
   const q = Math.abs(e.dt), perfeito = q <= JANELA.perfeito && e.est < .6;
   let pow = e.pow * (q > JANELA.bom ? .6 : 1) * (1 - .45 * e.est);
+  // golpe ruim mas não fatal: a bola sobe. É a chance do outro dar um smash.
+  const balao = !e.saque && (q > JANELA.bom || e.est > .55) && q <= .145 && e.est <= .9;
   const pressa = Math.max(.8, 1 - e.rali * .012);
   let tx = e.ax * .62;
   if (e.saque) {
@@ -30,10 +32,14 @@ export function golpear(e) {
     quiques.push({ t: Ta, x: xb, y: yb }); x = xb; y = yb; z = 0; t0 = Ta;
   } else tx += (e.rs || 1) * (e.dt / JANELA.max) * .5;
 
-  if (e.g === 'drive') {
+  if (balao) {
+    nome = 'balao'; efeito = .1; g = 5; ty = .82 + .3 * Math.max(0, e.ay); tx = lim(tx * .6, -.55, .55); T = .9 + .12 * (1 - pow);
+  } else if (e.g === 'drive') {
     efeito = .45 + .55 * pow; g = 5 * (1 + .4 * efeito); ty = .98 + .24 * e.ay;
     T = mix(.64, .39, pow) * (perfeito ? .93 : 1) * pressa;
-    if (!e.saque && z > .36) { nome = 'smash'; T *= .8; }
+    // bola alta + força máxima + tempo perfeito = mega smash
+    if (!e.saque && z > .4 && e.pow >= .95 && perfeito) { nome = 'mega'; T *= .7; g *= 1.5; ax = e.ax * 1.3; efeito = 1.6; }
+    else if (!e.saque && z > .36) { nome = 'smash'; T *= .8; }
     // bola cortada puxa para baixo: só sobe com força
     err = e.inc < 0 ? e.inc * 1.0 * (1 - .9 * pow) : e.inc * .12;
   } else if (e.g === 'corte') {
@@ -47,7 +53,7 @@ export function golpear(e) {
   if (e.saque) {
     const f = -y / (ty - y), Tm = Math.sqrt(2 * .185 / (g * f * (1 - f)));
     T = Tm * (1 + .45 * (1 - pow)); err = 0;
-  } else err += e.est * .22 + (q > JANELA.bom ? .18 : 0);
+  } else if (!balao) err += e.est * .22 + (q > JANELA.bom ? .18 : 0);
 
   const s = { t0, x, y, z, vx: (tx - x - ax * T * T / 2) / T, vy: (ty - y) / T, vz: (-z + g * T * T / 2) / T + err, ax, g };
   const tb = cai(s, 0), tn = -y / s.vy, n = em(s, tn);
@@ -63,15 +69,15 @@ export function golpear(e) {
   } else {
     fecha(s, tb); quiques.push({ t: s.t1, x: a.x, y: a.y });
     const vq = s.vz - g * tb;
-    const ky = e.g === 'curta' ? .42 : efeito > 0 ? .74 + .2 * efeito : .74 + .2 * efeito;
-    const kz = e.g === 'curta' ? .62 : efeito > 0 ? .98 : .8;
+    const ky = balao ? .6 : e.g === 'curta' ? .42 : .74 + .2 * Math.min(1, efeito);
+    const kz = balao ? .92 : e.g === 'curta' ? .62 : efeito > 0 ? .98 : .8;
     const b = { t0: s.t1, x: a.x, y: a.y, z: 0, vx: (s.vx + ax * tb) * (ky + .1), vy: s.vy * ky, vz: Math.max(e.g === 'curta' ? 1 : 1.2, -vq * kz), ax: ax * 1.2, g: 5.2 };
     const t2 = 2 * b.vz / b.g, c = em(b, t2), naMesa = Math.abs(c.x) <= MESA.lx && c.y <= MESA.ly;
     fecha(b, naMesa ? t2 : cai(b, MESA.chao)); fim = { t: b.t1, tipo: 'ponto' };
   }
   for (const k of seg) { k.y *= d; k.vy *= d; }
   for (const k of quiques) k.y *= d;
-  return { lado: e.lado, g: e.g, nome, efeito, perfeito, pow, seg, quiques, fim, saque: !!e.saque };
+  return { lado: e.lado, g: e.g, nome, balao, efeito, perfeito, pow, seg, quiques, fim, saque: !!e.saque };
 }
 
 export function posicao(tr, t) {
@@ -114,7 +120,7 @@ export function planejar(tr, eu, rival, lado, rali, nv) {
   for (let py = 1.5; py <= 2.5; py += .1) {
     const c = contato(tr, 0, py); if (!c) return null;
     const falta = Math.abs(Math.abs(c.y) - (py - .3));
-    const nota = -Math.abs(c.z - .28) - falta * 3 - Math.abs(py - Math.abs(eu.y)) * .12;
+    const nota = -Math.abs(c.z - (tr.balao ? .5 : .28)) - falta * 3 - Math.abs(py - Math.abs(eu.y)) * .12;
     if (!melhor || nota > melhor.nota) melhor = { nota, py, c };
   }
   const { c, py } = melhor, rs = Math.random() < .5 ? 1 : -1, ops = [];

@@ -1,10 +1,10 @@
 // Turnos, comandos, telas e sincronização online.
-import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS } from './fisica.js?v=2';
-import { criarCena, CORES } from './cena.js?v=2';
-import { som, ligarSom, silenciar } from './som.js?v=2';
-import { abrirSala } from './rede.js?v=2';
+import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS } from './fisica.js?v=3';
+import { criarCena, CORES } from './cena.js?v=3';
+import { som, ligarSom, silenciar } from './som.js?v=3';
+import { abrirSala } from './rede.js?v=3';
 
-const VERSAO = 2, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
+const VERSAO = 3, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
 const $ = id => document.getElementById(id), cena = criarCena($('tela'));
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('raquetada:' + k); localStorage.setItem('raquetada:' + k, v); } catch { return null; } };
 const toque = () => matchMedia('(pointer:coarse)').matches;
@@ -16,8 +16,8 @@ let J, modo = 'demo', ctl = ['bot', 'bot'], nivel = [NIVEIS.medio, NIVEIS.medio]
 let sala = null, rtt = .08, querRev = [false, false], guia = false, ultimo = performance.now();
 const ent = [0, 1].map(() => ({ mx: 0, my: 0, g: null })), cabeca = [{}, {}], alvoRem = { x: 0, y: YB };
 
-function partida(alvo = 11, primeiro = 0) {
-  J = { p: [pessoa(0), pessoa(1)], placar: [0, 0], pulo: [0, 0], alvo, primeiro, sacador: primeiro, fase: 'saque', rali: 0, n: 0, tr: null, tb: 0, taxa: 1, b: null, off: null, naMao: null, lanca: null, guia: null, agora: 0, espera: 0, cor: 'curta' };
+function partida(alvo = 11, primeiro = 0, melhor = 1) {
+  J = { melhor, jogos: [0, 0], game: 1, fimGame: false, fimPartida: false, congela: 0, smash: null, p: [pessoa(0), pessoa(1)], placar: [0, 0], pulo: [0, 0], alvo, primeiro, sacador: primeiro, fase: 'saque', rali: 0, n: 0, tr: null, tb: 0, taxa: 1, b: null, off: null, naMao: null, lanca: null, guia: null, agora: 0, espera: 0, cor: 'curta' };
   cena.limpar(); novoSaque();
 }
 function novoSaque() {
@@ -26,6 +26,8 @@ function novoSaque() {
   cabeca[0] = { s: .6 + Math.random() * .6 }; cabeca[1] = { s: .6 + Math.random() * .6 };
   J.p.forEach(p => { p.carga = null; p.recupera = 0; p.mergulho = 0; });
 }
+// só a partida online de verdade fala com o rival; a demonstração do menu nunca
+const jogada = m => { if (sala && emJogo && modo === 'online') sala.enviar(m); };
 const humano = l => ctl[l] === 'humano', meu = l => ctl[l] !== 'remoto';
 const dizer = (l, s, cor, extra) => { if (modo !== 'demo') cena.texto(s, { lado: l, x: J.p[l].x, y: J.p[l].y, cor, ...extra }); };
 const ouvir = (n, k) => { if (modo !== 'demo') som(n, k); };
@@ -38,7 +40,7 @@ function soltou(l, g, mx, my) {
   if (J.fase === 'saque' && J.sacador === l) {
     if (!J.lanca) return;
     const dt = J.lanca.t - LANCE.ideal, b = J.b;
-    if (Math.abs(dt) > LANCE.folga) { J.lanca = null; sala?.enviar({ t: 'solta' }); return dizer(l, dt < 0 ? 'Cedo' : 'Tarde', '#fff'); }
+    if (Math.abs(dt) > LANCE.folga) { J.lanca = null; jogada({ t: 'solta' }); return dizer(l, dt < 0 ? 'Cedo' : 'Tarde', '#fff'); }
     const pow = 1 - Math.max(0, Math.abs(dt) - .02) / LANCE.folga * .9;
     return bater(l, { lado: l, saque: true, g, pow, ax: mx, ay, dt: 0, x: b.x, y: b.y, z: b.z, inc: 0, est: 0, rs: 1, rali: 0 }, Math.abs(dt) < .05);
   }
@@ -57,7 +59,7 @@ function soltou(l, g, mx, my) {
 }
 function bater(l, e, limpo) {
   aplicar(e, false);
-  sala?.enviar({ t: 'golpe', n: J.n, e });
+  jogada({ t: 'golpe', n: J.n, e });
   if (humano(l)) {
     vibrar(limpo ? 25 : 10);
     if (limpo) dizer(l, 'Perfeito', '#ffe14d'); else if (Math.abs(e.dt) > JANELA.bom) dizer(l, e.dt < 0 ? 'Cedo' : 'Tarde', '#fff'); else if (e.est > .3) dizer(l, 'Esticou', '#fff');
@@ -72,19 +74,24 @@ function aplicar(e, remoto) {
   cabeca[1 - e.lado] = {};
   cena.golpe(e.lado, { x: e.x, y: e.y, z: e.z, g: e.g, nome: tr.nome });
   const limpo = tr.perfeito && !e.saque;
-  if (tr.nome === 'smash') { ouvir('smash'); cena.tremer(1.1); cena.estalo(e, CORES.smash, 12); dizer(e.lado, 'Smash!', '#ff3b1f', { tam: .34 }); }
+  if (tr.nome === 'mega') { J.congela = .24; ouvir('mega'); cena.mega(e, e.lado); vibrar([30, 40, 60]); }
+  else if (tr.nome === 'balao') ouvir('bate', .2);
+  else if (tr.nome === 'smash') { ouvir('smash'); cena.tremer(1.1); cena.estalo(e, CORES.smash, 12); dizer(e.lado, 'Smash!', '#ff3b1f', { tam: .34 }); }
   else if (limpo) { ouvir('perfeito'); cena.tremer(.5); cena.estalo(e, '#ffe14d'); } else ouvir('bate', e.pow);
 }
 function ponto(v, motivo, avisa = true) {
   if (J.fase !== 'jogo') return;
   J.placar[v]++; J.pulo[v] = 1; J.fase = 'pos'; J.espera = 1.35; J.p.forEach(p => p.carga = null);
-  const acabou = venceu(...J.placar, J.alvo), ace = motivo === 'ponto' && J.rali === 0;
+  const fimGame = venceu(...J.placar, J.alvo), ace = motivo === 'ponto' && J.rali === 0;
+  if (fimGame) { J.jogos[v]++; J.fimGame = true; J.fimPartida = J.jogos[v] >= Math.ceil(J.melhor / 2); }
+  const acabou = J.fimPartida;
   cena.emocao(v, acabou); cena.piscar(v ? '#ff3b1f' : '#ffe14d', J.rali > 7 || acabou ? .9 : .55);
   if (modo !== 'demo') cena.texto({ rede: 'Na rede!', fora: 'Fora!', ponto: ace ? 'Ace!' : 'Ponto!' }[motivo], { ambos: true, tam: .5, d: 1, cor: v ? '#ff5a43' : '#ffe14d' });
   ouvir(motivo === 'rede' ? 'rede' : 'quique'); const so = ctl.filter(c => c === 'humano').length === 1;
   setTimeout(() => ouvir(acabou ? 'fim' : so && !humano(v) ? 'perde' : 'ponto'), 120);
   if (acabou) J.espera = 1.9;
-  if (avisa) sala?.enviar({ t: 'ponto', v, m: motivo, placar: J.placar, n: J.n });
+  else if (fimGame && modo !== 'demo') { J.espera = 2.6; setTimeout(() => { if (J.fimGame) cena.texto(`Game de ${nomes[v]}`, { ambos: true, tam: .34, d: 1.4, cor: '#fff' }); }, 700); }
+  if (avisa) jogada({ t: 'ponto', v, m: motivo, placar: J.placar, n: J.n });
 }
 
 // ---------- computador ----------
@@ -108,7 +115,9 @@ function bot(l, dt) {
 
 // ---------- quadro a quadro ----------
 function passo(real) {
-  const dt = real * RITMO; J.agora += real;
+  J.agora += real;
+  if (J.congela > 0) { J.congela -= real; return; } // pausa de impacto do mega smash
+  const dt = real * RITMO;
   for (const l of [0, 1]) {
     const p = J.p[l], e = ent[l]; J.pulo[l] = Math.max(0, J.pulo[l] - real * 2.2);
     if (ctl[l] === 'bot') bot(l, dt);
@@ -133,29 +142,36 @@ function passo(real) {
     if (J.lanca) {
       const t = J.lanca.t += dt; h.z = .25 + LANCE.v * t - LANCE.g * t * t / 2;
       if (guia && humano(l) && t > .35) J.guia = LANCE.ideal - t;
-      if (t > LANCE.fim && meu(l)) { J.lanca = null; p.carga = null; dizer(l, 'Tarde', '#fff'); sala?.enviar({ t: 'solta' }); }
+      if (t > LANCE.fim && meu(l)) { J.lanca = null; p.carga = null; dizer(l, 'Tarde', '#fff'); jogada({ t: 'solta' }); }
     }
     J.b = h;
   } else if (J.tr) {
     const tr = J.tr, r = 1 - tr.lado, antes = J.tb; J.tb += dt * J.taxa;
     J.b = posicao(tr, J.tb);
     if (J.off) { J.off.k *= Math.exp(-real * 14); for (const k of 'xyz') J.b[k] += J.off[k] * J.off.k; if (J.off.k < .02) J.off = null; }
-    for (const q of tr.quiques) if (antes < q.t && J.tb >= q.t) { ouvir('quique'); cena.quique(q); }
+    for (const q of tr.quiques) if (antes < q.t && J.tb >= q.t) { ouvir('quique'); cena.quique(q); if (tr.nome === 'mega') { cena.impacto(q); ouvir('smash'); } }
     if (J.fase === 'jogo') {
       const c = contato(tr, J.p[r].x, J.p[r].y);
+      J.smash = tr.balao && humano(r) && c && J.tb < c.t ? contato(tr, 0, Math.abs(J.p[r].y)) : null;
       if (c && J.p[r].recupera <= 0) { if (Math.abs(c.x - J.p[r].x) > .1) J.p[r].mao = Math.sign(c.x - J.p[r].x); if (guia && humano(r) && c.t - J.tb < .5 && J.tb < c.t + JANELA.max) J.guia = c.t - J.tb; }
       // quem recebe é quem decide o ponto: não existe placar diferente nos dois aparelhos
       if (J.tb >= tr.fim.t && meu(r)) ponto(tr.fim.tipo === 'ponto' ? tr.lado : r, tr.fim.tipo);
     }
   }
-  if (J.fase === 'pos' && (J.espera -= real) <= 0) venceu(...J.placar, J.alvo) ? terminar() : novoSaque();
+  if (J.fase === 'pos' && (J.espera -= real) <= 0) proximo();
+}
+function proximo() {
+  if (J.fimPartida) return terminar();
+  if (J.fimGame) { J.fimGame = false; J.placar = [0, 0]; J.game++; J.primeiro = 1 - J.primeiro; if (modo !== 'demo') cena.texto(`Game ${J.game}`, { ambos: true, tam: .42, d: 1.1, cor: '#ffe14d' }); }
+  novoSaque();
 }
 function terminar() {
   if (modo === 'demo') return partida(11, Math.random() * 2 | 0);
-  J.fase = 'fim'; const v = J.placar[0] > J.placar[1] ? 0 : 1, eu = ctl.indexOf('humano'), so = modo !== 'local';
+  J.fase = 'fim'; J.smash = null; const v = J.jogos[0] !== J.jogos[1] ? (J.jogos[0] > J.jogos[1] ? 0 : 1) : J.placar[0] > J.placar[1] ? 0 : 1, eu = ctl.indexOf('humano'), so = modo !== 'local';
+  const vira2 = so && eu === 1, par = a => vira2 ? `${a[1]} : ${a[0]}` : a.join(' : ');
   $('fim-t').textContent = so ? (v === eu ? 'Você venceu!' : nomes[v] + ' venceu') : nomes[v] + ' venceu!';
-  $('fim-p').textContent = so && eu ? `${J.placar[1]} : ${J.placar[0]}` : J.placar.join(' : ');
-  $('fim-s').textContent = ''; $('revanche').disabled = false; querRev = [false, false]; tela('fim');
+  $('fim-p').textContent = par(J.melhor > 1 ? J.jogos : J.placar);
+  $('fim-s').textContent = J.melhor > 1 ? `Games ganhos · melhor de ${J.melhor} · último game ${par(J.placar)}` : ''; $('revanche').disabled = false; querRev = [false, false]; tela('fim');
 }
 let envio = 0;
 function quadro(t) {
@@ -172,7 +188,7 @@ function quadro(t) {
 const mundo = (l, sx, sy) => { const k = vira ? -1 : 1; ent[l].mx = sx * k; ent[l].my = sy * k; };
 function aperta(l, g) {
   if (parado || !humano(l) || J.p[l].carga) return; const p = J.p[l];
-  if (J.fase === 'saque' && J.sacador === l) { if (J.lanca) return; J.lanca = { t: 0 }; sala?.enviar({ t: 'lanca' }); }
+  if (J.fase === 'saque' && J.sacador === l) { if (J.lanca) return; J.lanca = { t: 0 }; jogada({ t: 'lanca' }); }
   else if (J.fase !== 'jogo') return;
   p.carga = { g, t: 0, f: 0 };
 }
@@ -205,7 +221,7 @@ function tecla(e, baixo) {
   });
 }
 addEventListener('keydown', e => tecla(e, true)); addEventListener('keyup', e => tecla(e, false));
-const soltaTudo = () => { apert.clear(); for (const l of [0, 1]) if (humano(l)) { ent[l].mx = ent[l].my = 0; if (J.p[l].carga) { J.p[l].carga = null; if (J.lanca && J.sacador === l) { J.lanca = null; sala?.enviar({ t: 'solta' }); } } } };
+const soltaTudo = () => { apert.clear(); for (const l of [0, 1]) if (humano(l)) { ent[l].mx = ent[l].my = 0; if (J.p[l].carga) { J.p[l].carga = null; if (J.lanca && J.sacador === l) { J.lanca = null; jogada({ t: 'solta' }); } } } };
 addEventListener('blur', soltaTudo); addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { soltaTudo(); if ((modo === 'local' || modo === 'treino') && $('menu').hidden) pausar(); } });
 for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, ligarSom);
@@ -223,7 +239,7 @@ function aviso(s) { $('aviso').hidden = !s; $('aviso').textContent = s || ''; }
 function comecar(m, c, o = {}) {
   perfisDe(m, c, o);
   modo = m; ctl = c; vira = !!o.vira; face = m === 'local' && toque(); parado = false; guia = !!o.guia; soltaTudo2();
-  partida(o.alvo || 11, o.primeiro ?? (Math.random() * 2 | 0)); tela(''); aviso('');
+  partida(o.alvo || 11, o.primeiro ?? (Math.random() * 2 | 0), o.melhor || 1); tela(''); aviso('');
 }
 const soltaTudo2 = () => { apert.clear(); ent.forEach(e => { e.mx = e.my = 0; }); };
 function inicio() { perfisDe('demo'); sala?.fechar(); sala = null; modo = 'demo'; ctl = ['bot', 'bot']; nivel = [NIVEIS.medio, NIVEIS.medio]; vira = face = parado = guia = false; aviso(''); partida(); tela('inicio'); }
@@ -233,12 +249,16 @@ $('pausa').onclick = pausar; $('voltar').onclick = () => { parado = false; tela(
 let mudo = guarda('mudo') === '1'; const pSom = () => { silenciar(mudo); $('som').textContent = mudo ? 'Som desligado' : 'Som ligado'; $('som').setAttribute('aria-pressed', !mudo); };
 $('som').onclick = () => { mudo = !mudo; guarda('mudo', mudo ? '1' : '0'); pSom(); }; pSom();
 let alvo = 11; for (const b of $('alvo').children) b.onclick = () => { alvo = +b.textContent; for (const o of $('alvo').children) o.setAttribute('aria-pressed', o === b); };
-$('ir-local').onclick = () => comecar('local', ['humano', 'humano'], { alvo });
+let melhor = [1, 3, 5].includes(+guarda('melhor')) ? +guarda('melhor') : 3;
+const pMelhor = () => { for (const g of document.querySelectorAll('.melhor')) for (const b of g.children) b.setAttribute('aria-pressed', +b.dataset.n === melhor); };
+for (const g of document.querySelectorAll('.melhor')) for (const b of g.children) b.onclick = () => { melhor = +b.dataset.n; guarda('melhor', melhor); pMelhor(); };
+pMelhor();
+$('ir-local').onclick = () => comecar('local', ['humano', 'humano'], { alvo, melhor });
 $('guia').checked = guarda('guia') !== '0'; $('guia').onchange = () => guarda('guia', $('guia').checked ? '1' : '0');
 const treino = nv => { nivel = [nv, nv]; comecar('treino', ['humano', 'bot'], { guia: $('guia').checked, bot: BOTS[Object.values(NIVEIS).indexOf(nv)] }); };
 for (const b of document.querySelectorAll('[data-nv]')) b.onclick = () => treino(NIVEIS[b.dataset.nv]);
 $('revanche').onclick = () => {
-  if (modo === 'local') return comecar('local', ctl, { alvo, primeiro: 1 - J.primeiro });
+  if (modo === 'local') return comecar('local', ctl, { alvo, melhor, primeiro: 1 - J.primeiro });
   if (modo === 'treino') return treino(nivel[1]);
   querRev[0] = true; $('revanche').disabled = true; $('fim-s').textContent = 'Esperando o rival aceitar…'; sala?.enviar({ t: 'rev' }); tentaRev();
 };
@@ -286,12 +306,12 @@ const daOnline = typeof RTCPeerConnection !== 'undefined' && typeof Peer !== 'un
 $('on-ok').hidden = !daOnline; $('on-nao').hidden = daOnline;
 let pid; try { pid = sessionStorage.getItem('raquetada:pid'); } catch {} pid ||= Math.random().toString(36).slice(2, 12); try { sessionStorage.setItem('raquetada:pid', pid); } catch {}
 let dono = false, codigo = '', emJogo = false, rival = null;
-const estado = () => ({ t: 'estado', v: VERSAO, alvo: J.alvo, primeiro: J.primeiro, placar: J.placar, n: J.n, fim: J.fase === 'fim' });
+const estado = () => ({ t: 'estado', v: VERSAO, alvo: J.alvo, primeiro: J.primeiro, placar: J.placar, n: J.n, fim: J.fase === 'fim', melhor: J.melhor, jogos: J.jogos, game: J.game });
 function inicioOnline(s) {
-  emJogo = true; comecar('online', dono ? ['humano', 'remoto'] : ['remoto', 'humano'], { vira: !dono, primeiro: s?.primeiro ?? 0, alvo: s?.alvo || 11 });
-  if (s) { J.placar = [...s.placar]; J.n = s.n; novoSaque(); if (s.fim) terminar(); }
+  emJogo = true; comecar('online', dono ? ['humano', 'remoto'] : ['remoto', 'humano'], { vira: !dono, primeiro: s?.primeiro ?? 0, alvo: s?.alvo || 11, melhor: s?.melhor || 1 });
+  if (s) { J.placar = [...s.placar]; J.jogos = [...(s.jogos || [0, 0])]; J.game = s.game || 1; J.n = s.n; novoSaque(); if (s.fim) terminar(); }
 }
-const tentaRev = () => { if (dono && querRev[0] && querRev[1]) { const primeiro = 1 - J.primeiro; inicioOnline({ primeiro, alvo: 11, placar: [0, 0], n: 0 }); sala.enviar(estado()); } };
+const tentaRev = () => { if (dono && querRev[0] && querRev[1]) { const primeiro = 1 - J.primeiro; inicioOnline({ primeiro, alvo: 11, melhor: J.melhor, placar: [0, 0], n: 0 }); sala.enviar(estado()); } };
 const num = (v, a, b) => lim(Number.isFinite(v) ? v : 0, a, b);
 function receber(m) {
   const r = ctl.indexOf('remoto'), jogando = emJogo && r >= 0;
@@ -299,23 +319,23 @@ function receber(m) {
   if (m.t === 'perfil') { const l = dono ? 1 : 0; rival = limpaPerfil(m); if (ctl[l] === 'remoto') vestir(l, rival); return; }
   if (m.t === 'pong') { const v = (performance.now() - m.k) / 1000; if (v >= 0 && v < 2) rtt += (v - rtt) * .3; return; }
   if (m.t === 'oi' && dono) {
-    if (!emJogo) inicioOnline({ primeiro: Math.random() * 2 | 0, alvo: 11, placar: [0, 0], n: 0 });
-    else if (J.fase !== 'fim') { if (J.fase === 'pos' && venceu(...J.placar, J.alvo)) terminar(); else novoSaque(); }
+    if (!emJogo) inicioOnline({ primeiro: Math.random() * 2 | 0, alvo: 11, melhor, placar: [0, 0], n: 0 });
+    else if (J.fase !== 'fim') { if (J.fase === 'pos') proximo(); else novoSaque(); }
     parado = false; aviso(''); return sala.enviar(estado());
   }
   if (m.t === 'estado' && !dono) {
-    if (m.v !== VERSAO) return aviso('Versões diferentes do jogo. Recarreguem a página nos dois aparelhos.');
-    return inicioOnline({ primeiro: m.primeiro ? 1 : 0, alvo: num(m.alvo, 3, 21), placar: [0, 1].map(i => num(m.placar?.[i], 0, 99) | 0), n: num(m.n, 0, 1e6) | 0, fim: !!m.fim });
+    if (m.v !== VERSAO) return aviso(`Você está na versão ${VERSAO} e o rival na ${Number.isFinite(m.v) ? m.v : 'antiga'}. Recarreguem a página nos dois aparelhos.`);
+    return inicioOnline({ primeiro: m.primeiro ? 1 : 0, alvo: num(m.alvo, 3, 21), melhor: [1, 3, 5].includes(m.melhor) ? m.melhor : 1, jogos: [0, 1].map(i => num(m.jogos?.[i], 0, 3) | 0), game: num(m.game, 1, 5) | 0, placar: [0, 1].map(i => num(m.placar?.[i], 0, 99) | 0), n: num(m.n, 0, 1e6) | 0, fim: !!m.fim });
   }
   if (!jogando) return; const p = J.p[r];
   if (m.t === 'sair') { sala.fechar(); sala = null; emJogo = false; aviso('O rival saiu da partida.'); parado = true; if (J.fase !== 'fim') { terminar(); $('fim-t').textContent = 'O rival saiu'; } $('revanche').disabled = true; $('fim-s').textContent = ''; return; }
   if (m.t === 'p') { alvoRem.x = num(m.x, -1.5, 1.5); alvoRem.y = sinal(r) * lim(Math.abs(num(m.y, -3, 3)), 1.5, 2.55); if (GOLPES.includes(m.g)) { if (p.carga?.g !== m.g) p.carga = { g: m.g, t: 0, f: 0 }; } else p.carga = null; return; }
-  if ((m.t === 'lanca' || m.t === 'golpe') && J.fase === 'pos' && !venceu(...J.placar, J.alvo)) novoSaque();
+  if ((m.t === 'lanca' || m.t === 'golpe') && J.fase === 'pos' && !J.fimPartida) proximo();
   if (m.t === 'lanca' && J.fase === 'saque' && J.sacador === r) J.lanca = { t: 0 };
   else if (m.t === 'solta' && J.fase === 'saque') J.lanca = null;
   else if (m.t === 'golpe' && m.n === J.n + 1 && m.e && GOLPES.includes(m.e.g) && (J.fase === 'saque' ? J.sacador === r : J.fase === 'jogo' && J.tr.lado !== r)) {
     const e = m.e; p.carga = null;
-    aplicar({ lado: r, saque: J.fase === 'saque', g: e.g, pow: num(e.pow, 0, 1), ax: num(e.ax, -1, 1), ay: num(e.ay, -1, 1), dt: num(e.dt, -JANELA.max, JANELA.max), x: num(e.x, -3, 3), y: sinal(r) * Math.max(.3, Math.abs(num(e.y, -3, 3))), z: num(e.z, -.76, 1.5), inc: num(e.inc, -1, 1), est: num(e.est, 0, 1), rs: e.rs < 0 ? -1 : 1, rali: num(e.rali, 0, 999) }, true);
+    aplicar({ lado: r, saque: J.fase === 'saque', g: e.g, pow: num(e.pow, 0, 1), ax: num(e.ax, -1, 1), ay: num(e.ay, -1, 1), dt: num(e.dt, -JANELA.max, JANELA.max), x: num(e.x, -3, 3), y: sinal(r) * Math.max(.3, Math.abs(num(e.y, -3, 3))), z: num(e.z, -.76, 1.5), inc: num(e.inc, -2, 2), est: num(e.est, 0, 1), rs: e.rs < 0 ? -1 : 1, rali: num(e.rali, 0, 999) }, true);
     if (e.est > 0) { p.mergulho = .36; p.mdir = Math.sign(e.x - p.x); }
   } else if (m.t === 'ponto' && m.n === J.n && J.fase === 'jogo') ponto(m.v ? 1 : 0, ['rede', 'fora', 'ponto'].includes(m.m) ? m.m : 'ponto', false);
   else if (m.t === 'rev') { querRev[1] = true; if (!querRev[0]) $('fim-s').textContent = 'O rival quer revanche!'; tentaRev(); }
@@ -350,5 +370,5 @@ document.fonts?.load('20px "Bowlby One"'); perfisDe('demo'); partida(); tela('in
 // convite por link, também com a página já aberta
 const pelaUrl = () => { const c = location.hash.slice(1).toUpperCase(); if (!daOnline || !/^[A-Z]{4}$/.test(c)) return; history.replaceState(null, '', location.pathname + location.search); if (c !== codigo || !sala) conectar(c, false); };
 addEventListener('hashchange', pelaUrl); pelaUrl();
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { nomes, get sala() { return sala; }, get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { aplicar, golpear, nomes, get sala() { return sala; }, get parado() { return parado; }, get vivo() { return sala?.vivo(); }, get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
 requestAnimationFrame(t => { ultimo = t; quadro(t); });
