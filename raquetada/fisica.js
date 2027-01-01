@@ -38,7 +38,7 @@ export function golpear(e) {
     efeito = .45 + .55 * pow; g = 5 * (1 + .4 * efeito); ty = .98 + .24 * e.ay;
     T = mix(.64, .39, pow) * (perfeito ? .93 : 1) * pressa;
     // bola alta + força máxima + tempo perfeito = mega smash
-    if (!e.saque && z > .4 && e.pow >= .95 && perfeito) { nome = 'mega'; T *= .52; g *= 1.9; ax = e.ax * 1.5; efeito = 1.6; }
+    if (!e.saque && z > .4 && e.pow >= .95 && perfeito) { nome = 'mega'; T *= .38; g *= 2.6; ax = e.ax * 1.5; efeito = 1.6; }
     else if (!e.saque && z > .36) { nome = 'smash'; T *= .8; }
     // bola cortada puxa para baixo: só sobe com força
     err = e.inc < 0 ? e.inc * 1.0 * (1 - .9 * pow) : e.inc * .12;
@@ -69,9 +69,10 @@ export function golpear(e) {
   } else {
     fecha(s, tb); quiques.push({ t: s.t1, x: a.x, y: a.y });
     const vq = s.vz - g * tb;
-    const ky = balao ? .6 : e.g === 'curta' ? .42 : .74 + .2 * Math.min(1, efeito);
-    const kz = balao ? .92 : e.g === 'curta' ? .62 : efeito > 0 ? .98 : .8;
-    const b = { t0: s.t1, x: a.x, y: a.y, z: 0, vx: (s.vx + ax * tb) * (ky + .1), vy: s.vy * ky, vz: Math.max(e.g === 'curta' ? 1 : 1.2, -vq * kz), ax: ax * 1.2, g: 5.2 };
+    const mega = nome === 'mega';
+    const ky = mega ? 1.25 : balao ? .6 : e.g === 'curta' ? .42 : .74 + .2 * Math.min(1, efeito);
+    const kz = mega ? .5 : balao ? .92 : e.g === 'curta' ? .62 : efeito > 0 ? .98 : .8;
+    const b = { t0: s.t1, x: a.x, y: a.y, z: 0, vx: (s.vx + ax * tb) * (ky + .1), vy: s.vy * ky, vz: Math.max(mega ? .7 : e.g === 'curta' ? 1 : 1.2, -vq * kz), ax: ax * 1.2, g: 5.2 };
     const t2 = 2 * b.vz / b.g, c = em(b, t2), naMesa = Math.abs(c.x) <= MESA.lx && c.y <= MESA.ly;
     fecha(b, naMesa ? t2 : cai(b, MESA.chao)); fim = { t: b.t1, tipo: 'ponto' };
   }

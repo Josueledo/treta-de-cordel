@@ -1,5 +1,5 @@
 // Desenho: tudo é traço. Recebe o estado do jogo e não muda nenhuma regra.
-import { MESA, mix, lim } from './fisica.js?v=4';
+import { MESA, mix, lim } from './fisica.js?v=5';
 const TINTA = '#17131f', PISO = '#b3a2fb', SOMBRA = '#8f7ce0', NUM = '#a290f0', AMARELO = '#ffe14d', BRANCO = '#fff';
 export const CORES = { mega: '#ff3b1f', balao: '#ffffff', drive: '#ff3b1f', smash: '#ff3b1f', corte: '#1238e8', curta: '#ffffff' };
 const VISUAL = [{ nome: '', cor: '#ffe14d', cabeca: TINTA, raquete: '#ff3b1f', item: 'faixa' }, { nome: '', cor: '#ff3b1f', cabeca: BRANCO, raquete: '#ff3b1f', item: 'faixa' }];
@@ -146,15 +146,22 @@ export function criarCena(cv) {
     }
   }
   function avisoSmash(j) {
-    if (!j.smash || j.fase !== 'jogo' || !j.b) return; const k = .5 + .5 * Math.sin(j.agora * 16), P = pr(j.b.x, j.b.y, j.b.z);
-    c.beginPath(); c.arc(...P, S * (.16 + k * .06), 0, 7); c.lineWidth = 6 * S / 110; c.strokeStyle = AMARELO; c.stroke(); c.lineWidth = 2.5 * S / 110; c.strokeStyle = TINTA; c.stroke();
-    rodado(cx, cy, face ? j.smashDe : 0, () => { const f = Math.min(S * .52, W / 5.2) * (1 + k * .08); c.rotate(-.06); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${f}px ${FONTE}`; c.lineJoin = 'round'; c.lineWidth = f * .3; c.strokeStyle = TINTA; c.strokeText('SMASH!', 0, 0); c.fillStyle = k > .5 ? AMARELO : '#ff3b1f'; c.fillText('SMASH!', 0, 0); c.font = `700 ${S * .13}px Rubik,sans-serif`; c.lineWidth = S * .05; c.strokeText('segure o Drive e solte no tempo', 0, f * .62); c.fillStyle = BRANCO; c.fillText('segure o Drive e solte no tempo', 0, f * .62); });
+    if (!j.smash || j.fase !== 'jogo' || !j.b) return;
+    const ja = j.smashJa, P = pr(j.b.x, j.b.y, j.b.z), falta = lim(j.smashT, 0, .6), p = j.p[j.smashDe];
+    // anel que fecha na bola: quando encosta, é a hora
+    c.beginPath(); c.arc(...P, S * (.075 + falta * 1.3), 0, 7); c.lineWidth = (ja ? 9 : 3.5) * S / 110; c.strokeStyle = ja ? AMARELO : BRANCO; c.stroke();
+    c.lineWidth = (ja ? 3 : 1.6) * S / 110; c.strokeStyle = TINTA; c.stroke();
+    const txt = ja ? 'SOLTA!' : p.carga?.g === 'drive' && p.carga.f >= .95 ? 'ESPERA O AMARELO' : 'SEGURA O DRIVE';
+    rodado(cx, cy, face ? j.smashDe : 0, () => {
+      const f = ja ? Math.min(S * .62, W / 4.2) : Math.min(S * .22, W / (txt.length * .78)); c.rotate(-.06); c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `${f}px ${FONTE}`; c.lineJoin = 'round'; c.lineWidth = f * .3; c.strokeStyle = TINTA; c.strokeText(txt, 0, 0); c.fillStyle = ja ? AMARELO : BRANCO; c.fillText(txt, 0, 0);
+    });
   }
   function alvoSmash(j) {
     const s = j.smash; if (!s) return; const q = pr(s.x, s.y, MESA.chao), k = .5 + .5 * Math.sin(j.agora * 14);
-    c.globalAlpha = .55 + .45 * k; c.fillStyle = AMARELO; c.beginPath(); c.ellipse(q[0], q[1], S * (.32 + k * .06), S * (.1 + k * .02), 0, 0, 7); c.fill(); c.globalAlpha = 1;
+    c.globalAlpha = j.smashJa ? 1 : .6; c.fillStyle = j.smashJa ? AMARELO : BRANCO; c.beginPath(); c.ellipse(q[0], q[1], S * (.32 + k * .06), S * (.1 + k * .02), 0, 0, 7); c.fill(); c.globalAlpha = 1;
     c.save(); c.setLineDash([S * .06, S * .05]); c.lineWidth = 3.5 * S / 110; c.strokeStyle = TINTA; c.beginPath(); c.ellipse(q[0], q[1], S * (.32 + k * .06), S * (.1 + k * .02), 0, 0, 7); c.stroke(); c.restore();
-    c.font = `${S * .13}px ${FONTE}`; c.textAlign = 'center'; c.lineWidth = S * .04; c.strokeStyle = TINTA; c.lineJoin = 'round'; c.strokeText('SMASH', q[0], q[1] + S * .24); c.fillStyle = AMARELO; c.fillText('SMASH', q[0], q[1] + S * .24);
+    c.font = `${S * .13}px ${FONTE}`; c.textAlign = 'center'; c.lineWidth = S * .04; c.strokeStyle = TINTA; c.lineJoin = 'round'; c.strokeText('SMASH', q[0], q[1] + S * .24); c.fillStyle = j.smashJa ? AMARELO : BRANCO; c.fillText('SMASH', q[0], q[1] + S * .24);
   }
   function bola(j) {
     const b = j.b; if (!b) return;
