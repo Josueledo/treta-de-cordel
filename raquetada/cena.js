@@ -1,8 +1,25 @@
 // Desenho: tudo é traço. Recebe o estado do jogo e não muda nenhuma regra.
-import { MESA, mix, lim } from './fisica.js';
+import { MESA, mix, lim } from './fisica.js?v=2';
 const TINTA = '#17131f', PISO = '#b3a2fb', SOMBRA = '#8f7ce0', NUM = '#a290f0', AMARELO = '#ffe14d', BRANCO = '#fff';
 export const CORES = { drive: '#ff3b1f', smash: '#ff3b1f', corte: '#1238e8', curta: '#ffffff' };
-const FAIXA = ['#ffe14d', '#ff3b1f'], RAQ = '#ff5a43';
+const VISUAL = [{ nome: '', cor: '#ffe14d', cabeca: TINTA, raquete: '#ff3b1f', item: 'faixa' }, { nome: '', cor: '#ff3b1f', cabeca: BRANCO, raquete: '#ff3b1f', item: 'faixa' }];
+// cabeça com o item escolhido; usada no jogo e no retrato do menu
+function cabeca(c, C, R, v, dir, fita, lw) {
+  c.lineCap = c.lineJoin = 'round';
+  if (v.item === 'faixa' && fita) for (const [w, cor] of [[lw * 1.9, TINTA], [lw * .9, v.cor]]) { c.strokeStyle = cor; c.lineWidth = w; c.beginPath(); c.moveTo(...C); fita.forEach(q => c.lineTo(...q)); c.stroke(); }
+  if (v.item === 'topete') { c.beginPath(); for (let i = 0; i < 4; i++) { const a = -2.5 + i * .42; c.moveTo(C[0] + Math.cos(a) * R * .8, C[1] + Math.sin(a) * R * .8); c.lineTo(C[0] + Math.cos(a + .2) * R * 1.75, C[1] + Math.sin(a + .2) * R * 1.75); c.lineTo(C[0] + Math.cos(a + .42) * R * .8, C[1] + Math.sin(a + .42) * R * .8); } c.closePath(); c.fillStyle = v.cor; c.fill(); c.strokeStyle = TINTA; c.lineWidth = lw * .8; c.stroke(); }
+  if (v.item === 'coroa') { const b = C[1] - R * .55, w = R * .95; c.beginPath(); c.moveTo(C[0] - w, b); c.lineTo(C[0] - w, b - R * 1.05); c.lineTo(C[0] - w * .5, b - R * .5); c.lineTo(C[0], b - R * 1.2); c.lineTo(C[0] + w * .5, b - R * .5); c.lineTo(C[0] + w, b - R * 1.05); c.lineTo(C[0] + w, b); c.closePath(); c.fillStyle = v.cor; c.fill(); c.strokeStyle = TINTA; c.lineWidth = lw * .8; c.stroke(); }
+  c.beginPath(); c.arc(C[0], C[1], R, 0, 7); c.fillStyle = v.cabeca; c.fill(); c.strokeStyle = TINTA; c.lineWidth = lw; c.stroke();
+  if (v.item === 'faixa' || v.item === 'bone') {
+    c.save(); c.beginPath(); c.arc(C[0], C[1], R, 0, 7); c.clip(); c.fillStyle = v.cor; c.strokeStyle = TINTA; c.lineWidth = lw * .5;
+    if (v.item === 'faixa') { c.fillRect(C[0] - R * 1.2, C[1] - R * .55, R * 2.4, R * .55); c.strokeRect(C[0] - R * 1.4, C[1] - R * .55, R * 2.8, R * .55); }
+    else { c.fillRect(C[0] - R * 1.2, C[1] - R * 1.2, R * 2.4, R * 1.05); c.beginPath(); c.moveTo(C[0] - R * 1.2, C[1] - R * .15); c.lineTo(C[0] + R * 1.2, C[1] - R * .15); c.stroke(); }
+    c.restore();
+    if (v.item === 'bone') { c.beginPath(); c.moveTo(C[0] + dir * R * .4, C[1] - R * .2); c.lineTo(C[0] + dir * R * 1.55, C[1] - R * .05); c.strokeStyle = TINTA; c.lineWidth = lw * 1.9; c.stroke(); c.strokeStyle = v.cor; c.lineWidth = lw * .9; c.stroke(); }
+    c.beginPath(); c.arc(C[0], C[1], R, 0, 7); c.strokeStyle = TINTA; c.lineWidth = lw; c.stroke();
+  }
+}
+function raquete(c, M, an, S, cor, lw) { c.save(); c.translate(...M); c.rotate(an); c.strokeStyle = TINTA; c.lineCap = 'round'; c.lineWidth = lw; c.beginPath(); c.moveTo(0, 0); c.lineTo(S * .09, 0); c.stroke(); c.beginPath(); c.ellipse(S * .17, 0, S * .115, S * .095, 0, 0, 7); c.fillStyle = cor; c.fill(); c.lineWidth = lw * .75; c.stroke(); c.restore(); }
 const KY = .72, KZ = .62, FONTE = '"Bowlby One","Arial Black",Impact,sans-serif';
 
 export function criarCena(cv) {
@@ -36,6 +53,9 @@ export function criarCena(cv) {
         c.font = `${S * .62}px ${FONTE}`; c.fillStyle = j.pulo[l] > .05 ? TINTA : SOMBRA; c.fillText(j.placar[l], 0, 0);
         if (j.sacador === l && j.fase !== 'fim') { c.beginPath(); c.arc(0, S * .42, S * .055, 0, 7); c.fillStyle = TINTA; c.fill(); }
       });
+      const nome = VISUAL[l].nome; if (!nome) continue;
+      c.font = `700 ${S * .14}px Rubik,sans-serif`; const w = c.measureText(nome).width, f = Math.min(1, (W * .4) / w), nx = lim(x, w * f / 2 + 10, W - w * f / 2 - 10);
+      rodado(nx, y, l, () => { c.scale(f, f); c.fillStyle = TINTA; c.globalAlpha = .75; c.fillText(nome, 0, -S * .46 / f); c.globalAlpha = 1; });
     }
     if (j.rali > 3) { c.font = `${S * .2}px ${FONTE}`; c.fillStyle = SOMBRA; for (const l of face ? [0, 1] : [0]) rodado(cx + (l ? -1 : 1) * S * 1.3, cy + (l ? -1 : 1) * S * .62, l, () => { c.fillText(j.rali, 0, 0); c.font = `600 ${S * .11}px Rubik,sans-serif`; c.fillText('trocas', 0, S * .17); c.font = `${S * .2}px ${FONTE}`; }); }
   }
@@ -64,7 +84,7 @@ export function criarCena(cv) {
     c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(k[0] + (k[0] - (a[0] + b[0]) / 2) * .6, k[1] + (k[1] - (a[1] + b[1]) / 2) * .6, ...b); c.stroke();
   }
   function boneco(j, l, dt) {
-    const p = j.p[l], k = corpos[l], f = l ? -1 : 1, piso = MESA.chao, px = p.x, py = p.y;
+    const p = j.p[l], k = corpos[l], vis = VISUAL[l], f = l ? -1 : 1, piso = MESA.chao, px = p.x, py = p.y;
     const vx = p.vx || 0, vy = p.vy || 0, perto = (l === 1) === vira, sx = vira ? -1 : 1;
     const mergulho = p.mergulho > 0 ? Math.min(1, p.mergulho / .25) : 0, mx = (p.mdir || 0) * mergulho;
     // pés: ficam plantados e dão passadas
@@ -103,9 +123,8 @@ export function criarCena(cv) {
     // rastro da raquete
     k.raq.push({ p: M, t }); while (k.raq.length && t - k.raq[0].t > .09) k.raq.shift();
     const desenhaRaq = () => {
-      if (k.golpe && k.raq.length > 2) { c.strokeStyle = TINTA; c.lineWidth = S * .2; const cam = () => { c.beginPath(); k.raq.forEach((r, i) => i ? c.lineTo(...r.p) : c.moveTo(...r.p)); c.stroke(); }; cam(); c.strokeStyle = RAQ; c.lineWidth = S * .14; cam(); traco(4.4); }
-      const an = Math.atan2(M[1] - O[1], M[0] - O[0]); c.save(); c.translate(...M); c.rotate(an);
-      traco(4); c.beginPath(); c.moveTo(0, 0); c.lineTo(S * .09, 0); c.stroke(); c.beginPath(); c.ellipse(S * .17, 0, S * .115, S * .095, 0, 0, 7); c.fillStyle = RAQ; c.fill(); traco(3); c.stroke(); c.restore(); traco(4.4);
+      if (k.golpe && k.raq.length > 2) { c.strokeStyle = TINTA; c.lineWidth = S * .2; const cam = () => { c.beginPath(); k.raq.forEach((r, i) => i ? c.lineTo(...r.p) : c.moveTo(...r.p)); c.stroke(); }; cam(); c.strokeStyle = vis.raquete; c.lineWidth = S * .14; cam(); traco(4.4); }
+      raquete(c, M, Math.atan2(M[1] - O[1], M[0] - O[0]), S, vis.raquete, 4 * S / 110); traco(4.4);
     };
     if (perto) { desenhaRaq(); }
     // tronco e braço livre
@@ -116,9 +135,7 @@ export function criarCena(cv) {
     const nu = [C[0] - (vx * sx) * S * .01, C[1]], n = 5;
     if (!k.fita) k.fita = Array.from({ length: n }, () => [...nu]);
     k.fita.forEach((q, i) => { const a = i ? k.fita[i - 1] : nu; q[0] += -vx * sx * dt * 20 + Math.sin(t * 9 + i) * S * .002; q[1] += dt * S * .9; const dx = q[0] - a[0], dy = q[1] - a[1], d = Math.hypot(dx, dy) || 1, m = S * .065; if (d > m) { q[0] = a[0] + dx / d * m; q[1] = a[1] + dy / d * m; } });
-    for (const [w, cor] of [[7.5, TINTA], [3.6, FAIXA[l]]]) { c.strokeStyle = cor; c.lineWidth = w * S / 110; c.beginPath(); c.moveTo(...nu); k.fita.forEach(q => c.lineTo(...q)); c.stroke(); }
-    traco(4); const R = S * .135; c.beginPath(); c.arc(C[0], C[1], R, 0, 7); c.fillStyle = l ? BRANCO : TINTA; c.fill(); c.stroke();
-    c.save(); c.clip(); c.fillStyle = FAIXA[l]; c.fillRect(C[0] - R * 1.2, C[1] - R * .55, R * 2.4, R * .55); c.strokeStyle = TINTA; c.lineWidth = 2 * S / 110; c.strokeRect(C[0] - R * 1.4, C[1] - R * .55, R * 2.8, R * .55); c.restore();
+    cabeca(c, C, S * .135, vis, lad * sx, k.fita, 4 * S / 110); traco(4.4);
     if (!perto) desenhaRaq();
     // barra de força embaixo do jogador
     if (p.carga && !p.oculto) {
@@ -160,6 +177,16 @@ export function criarCena(cv) {
   }
   return {
     pr, medir, limpar() { trilha.length = parts.length = textos.length = 0; corpos[0] = novo(); corpos[1] = novo(); }, semTrilha() { trilha.length = 0; },
+    vestir(l, v) { VISUAL[l] = { ...v }; },
+    retrato(cv, v) {
+      const d = Math.min(devicePixelRatio || 1, 2.5), w = cv.clientWidth || 160, h = cv.clientHeight || 160; cv.width = w * d; cv.height = h * d;
+      const q = cv.getContext('2d'); q.setTransform(d, 0, 0, d, 0, 0); q.clearRect(0, 0, w, h); const s = h / 2.3, lw = 4 * s / 110, x = w / 2, ch = h * .93;
+      q.fillStyle = SOMBRA; q.beginPath(); q.ellipse(x, ch, s * .4, s * .08, 0, 0, 7); q.fill(); q.strokeStyle = TINTA; q.lineCap = q.lineJoin = 'round'; q.lineWidth = lw * 1.1;
+      const Q = [x, ch - s * .72], O = [x - s * .04, ch - s * 1.24], C = [x - s * .06, ch - s * 1.5], M = [x + s * .5, ch - s * 1.02];
+      q.beginPath(); q.moveTo(x - s * .28, ch); q.quadraticCurveTo(x - s * .32, ch - s * .4, ...Q); q.quadraticCurveTo(x + s * .32, ch - s * .4, x + s * .28, ch); q.moveTo(x - s * .28, ch); q.lineTo(x - s * .38, ch); q.moveTo(x + s * .28, ch); q.lineTo(x + s * .38, ch);
+      q.moveTo(...Q); q.quadraticCurveTo(x - s * .12, ch - s * 1, ...O); q.moveTo(...O); q.quadraticCurveTo(x - s * .5, ch - s * 1.05, x - s * .4, ch - s * .78); q.moveTo(...O); q.quadraticCurveTo(x + s * .32, ch - s * 1.4, ...M); q.stroke();
+      raquete(q, M, -.5, s, v.raquete, lw); cabeca(q, C, s * .135, v, 1, [[C[0] - s * .1, C[1] + s * .02], [C[0] - s * .17, C[1] + s * .06], [C[0] - s * .25, C[1] + s * .07], [C[0] - s * .31, C[1] + s * .12]], lw);
+    },
     golpe(l, g) { corpos[l].golpe = { ...g, t: 0 }; corpos[l].raq = []; },
     emocao(v, longa) { corpos[v].festa = longa ? 9 : 1.1; corpos[1 - v].triste = longa ? 9 : 1.1; },
     quique(p, cor) { parts.push({ tipo: 'anel', q: pr(p.x, p.y), t: 0, d: .35, cor }); },

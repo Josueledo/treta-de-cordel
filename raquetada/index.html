@@ -4,7 +4,7 @@
 <meta name="claude:search" content="Raquetada é um jogo de tênis de mesa com bonecos palito para dois jogadores. Dá para jogar no mesmo aparelho sem dividir a tela, contra o computador ou online por código de sala. Visual de traço preto sobre fundo lilás, mesa branca e efeitos de bola coloridos. Ping-pong, stickman, multiplayer.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#b3a2fb">
-<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="estilo.css?v=2">
 </head><body>
 <canvas id="tela" aria-label="Mesa de jogo"></canvas>
 <div class="ctl topo" id="ctl1" hidden></div>
@@ -18,14 +18,14 @@
     <button class="g" data-vai="local">Dois neste aparelho</button>
     <button class="g b" data-vai="online">Online com amigo</button>
     <button class="g b" data-vai="treino">Treinar contra o computador</button>
-    <div class="linha"><button data-vai="como">Como jogar</button><button id="som" aria-pressed="true">Som ligado</button></div>
+    <div class="linha"><button data-vai="perfil">Seu stick</button><button data-vai="como">Como jogar</button><button id="som" aria-pressed="true">Som ligado</button></div>
   </section>
   <section data-t="local" hidden>
     <h2>Dois neste aparelho</h2>
     <p class="so-toque">Coloquem o celular deitado na mesa, um de frente para o outro. A mesa é uma só e cada um tem os comandos do seu lado.</p>
     <p class="so-tecla">De baixo: <b>WASD</b> move, <b>F</b> drive, <b>G</b> corte, <b>H</b> curta.<br>De cima: <b>setas</b> movem, <b>I</b> drive, <b>O</b> corte, <b>P</b> curta.</p>
     <fieldset><legend>Jogar até</legend><div class="opc" id="alvo"><button>5</button><button>7</button><button aria-pressed="true">11</button></div></fieldset>
-    <button class="g" id="ir-local">Jogar</button><button data-vai="inicio">Voltar</button>
+    <button class="g" id="ir-local">Jogar</button><button data-vai="perfil" id="ir-perfil2">Mudar nomes e visual</button><button data-vai="inicio">Voltar</button>
   </section>
   <section data-t="treino" hidden>
     <h2>Treino</h2>
@@ -35,6 +35,7 @@
   </section>
   <section data-t="online" hidden>
     <h2>Online</h2>
+    <p>Você joga como <b id="on-nome"></b>. <button data-vai="perfil">Trocar</button></p>
     <div id="on-ok"><button class="g" id="criar">Criar sala</button>
       <form id="entrar"><input id="cod" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Código" aria-label="Código da sala"><button class="g b">Entrar</button></form></div>
     <p id="on-nao" hidden>O navegador bloqueia a conexão entre aparelhos dentro desta página. O online funciona quando o jogo está publicado no GitHub Pages.</p>
@@ -43,6 +44,15 @@
   <section data-t="sala" hidden>
     <h2 id="sala-t">Sala</h2><p class="codigo" id="sala-c"></p><p id="sala-s" role="status"></p>
     <button class="g" id="convidar">Enviar convite</button><button id="sala-x">Cancelar</button>
+  </section>
+  <section data-t="perfil" hidden>
+    <h2>Seu stick</h2>
+    <div class="opc dois" id="quem"><button data-i="0" aria-pressed="true">Você</button><button data-i="1">Jogador 2</button></div>
+    <p class="dica">O jogador 2 só aparece no modo dois neste aparelho.</p>
+    <div class="vitrine"><canvas id="retrato" aria-label="Como seu stick vai ficar"></canvas>
+      <form id="perfil-form"><label for="nick">Apelido</label><input id="nick" maxlength="12" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></form></div>
+    <div id="grupos"></div>
+    <button class="g" data-vai="inicio">Pronto</button>
   </section>
   <section data-t="como" hidden>
     <h2>Como jogar</h2>
@@ -62,5 +72,5 @@
   <section data-t="fim" hidden><h2 id="fim-t"></h2><p class="codigo" id="fim-p"></p><p id="fim-s"></p><button class="g" id="revanche">Revanche</button><button id="sair2">Sair</button></section>
 </main>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="jogo.js"></script>
+<script type="module" src="jogo.js?v=2"></script>
 </body></html>

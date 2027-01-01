@@ -1,10 +1,10 @@
 // Turnos, comandos, telas e sincronização online.
-import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS } from './fisica.js';
-import { criarCena, CORES } from './cena.js';
-import { som, ligarSom, silenciar } from './som.js';
-import { abrirSala } from './rede.js';
+import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS } from './fisica.js?v=2';
+import { criarCena, CORES } from './cena.js?v=2';
+import { som, ligarSom, silenciar } from './som.js?v=2';
+import { abrirSala } from './rede.js?v=2';
 
-const VERSAO = 1, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
+const VERSAO = 2, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
 const $ = id => document.getElementById(id), cena = criarCena($('tela'));
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('raquetada:' + k); localStorage.setItem('raquetada:' + k, v); } catch { return null; } };
 const toque = () => matchMedia('(pointer:coarse)').matches;
@@ -153,7 +153,7 @@ function passo(real) {
 function terminar() {
   if (modo === 'demo') return partida(11, Math.random() * 2 | 0);
   J.fase = 'fim'; const v = J.placar[0] > J.placar[1] ? 0 : 1, eu = ctl.indexOf('humano'), so = modo !== 'local';
-  $('fim-t').textContent = so ? (v === eu ? 'Você venceu!' : 'Você perdeu') : v ? 'Faixa vermelha venceu!' : 'Faixa amarela venceu!';
+  $('fim-t').textContent = so ? (v === eu ? 'Você venceu!' : nomes[v] + ' venceu') : nomes[v] + ' venceu!';
   $('fim-p').textContent = so && eu ? `${J.placar[1]} : ${J.placar[0]}` : J.placar.join(' : ');
   $('fim-s').textContent = ''; $('revanche').disabled = false; querRev = [false, false]; tela('fim');
 }
@@ -177,16 +177,18 @@ function aperta(l, g) {
   p.carga = { g, t: 0, f: 0 };
 }
 const larga = (l, g) => { if (!parado && humano(l) && J.p[l].carga?.g === g) soltou(l, g, ent[l].mx, ent[l].my); };
-for (const l of [0, 1]) {
-  const c = $('ctl' + l); c.innerHTML = `<div class="alav"><i></i><b></b></div>${GOLPES.map(g => `<button class="gp" data-g="${g}">${g[0].toUpperCase() + g.slice(1)}</button>`).join('')}`;
-  const a = c.querySelector('.alav'), [anel, bolinha] = a.children, gira = l === 1; let id = null, ox, oy;
+const quem = i => modo === 'local' ? i : Math.max(0, ctl.indexOf('humano'));
+const prender = (el, id) => { try { el.setPointerCapture(id); } catch {} };
+for (const i of [0, 1]) {
+  const c = $('ctl' + i), l = i; c.innerHTML = `<div class="alav"><i></i><b></b></div>${GOLPES.map(g => `<button class="gp" data-g="${g}">${g[0].toUpperCase() + g.slice(1)}</button>`).join('')}`;
+  const a = c.querySelector('.alav'), [anel, bolinha] = a.children, gira = i === 1; let id = null, ox, oy;
   const poe = (x, y, kx, ky) => { const r = a.getBoundingClientRect(), g = gira ? -1 : 1, mx = (x - r.left - r.width / 2) * g, my = (y - r.top - r.height / 2) * g; anel.style.transform = `translate(${mx}px,${my}px)`; bolinha.style.transform = `translate(${mx + kx * g}px,${my + ky * g}px)`; };
-  a.onpointerdown = e => { if (id !== null) return; id = e.pointerId; a.setPointerCapture(id); ox = e.clientX; oy = e.clientY; poe(ox, oy, 0, 0); };
-  a.onpointermove = e => { if (e.pointerId !== id) return; let x = e.clientX - ox, y = e.clientY - oy; const d = Math.hypot(x, y), R = 44; if (d > R) { ox += x - x / d * R; oy += y - y / d * R; x = x / d * R; y = y / d * R; } poe(ox, oy, x, y); const z = d < 6 ? 0 : 1; mundo(l, x / R * z, -y / R * z); };
-  a.onpointerup = a.onpointercancel = e => { if (e.pointerId !== id) return; id = null; mundo(l, 0, 0); anel.style.transform = bolinha.style.transform = ''; };
+  a.onpointerdown = e => { if (id !== null) return; id = e.pointerId; prender(a, id); ox = e.clientX; oy = e.clientY; poe(ox, oy, 0, 0); };
+  a.onpointermove = e => { if (e.pointerId !== id) return; let x = e.clientX - ox, y = e.clientY - oy; const d = Math.hypot(x, y), R = 44; if (d > R) { ox += x - x / d * R; oy += y - y / d * R; x = x / d * R; y = y / d * R; } poe(ox, oy, x, y); const z = d < 6 ? 0 : 1; mundo(quem(i), x / R * z, -y / R * z); };
+  a.onpointerup = a.onpointercancel = e => { if (e.pointerId !== id) return; id = null; mundo(quem(i), 0, 0); anel.style.transform = bolinha.style.transform = ''; };
   for (const b of c.querySelectorAll('.gp')) {
-    b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('ap'); aperta(l, b.dataset.g); };
-    b.onpointerup = b.onpointercancel = () => { b.classList.remove('ap'); larga(l, b.dataset.g); };
+    b.onpointerdown = e => { e.preventDefault(); prender(b, e.pointerId); b.classList.add('ap'); aperta(quem(i), b.dataset.g); };
+    b.onpointerup = b.onpointercancel = () => { b.classList.remove('ap'); larga(quem(i), b.dataset.g); };
   }
 }
 const TECLAS = [{ KeyW: 'c', KeyS: 'b', KeyA: 'e', KeyD: 'd', KeyF: 'drive', KeyG: 'corte', KeyH: 'curta' }, { ArrowUp: 'c', ArrowDown: 'b', ArrowLeft: 'e', ArrowRight: 'd', KeyI: 'drive', KeyO: 'corte', KeyP: 'curta' }], apert = new Set();
@@ -213,16 +215,18 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 function tela(t) {
   const m = $('menu'); m.hidden = !t; m.dataset.t = t || ''; m.scrollTop = 0;
   for (const s of m.children) s.hidden = s.dataset.t !== t;
+  if (t === 'perfil') requestAnimationFrame(pintarPerfil);
   $('pausa').hidden = !!t; const ctr = !t && toque() && modo !== 'demo';
   $('ctl0').hidden = !ctr; $('ctl1').hidden = !(ctr && face); document.body.classList.toggle('face', face && !t);
 }
 function aviso(s) { $('aviso').hidden = !s; $('aviso').textContent = s || ''; }
 function comecar(m, c, o = {}) {
+  perfisDe(m, c, o);
   modo = m; ctl = c; vira = !!o.vira; face = m === 'local' && toque(); parado = false; guia = !!o.guia; soltaTudo2();
   partida(o.alvo || 11, o.primeiro ?? (Math.random() * 2 | 0)); tela(''); aviso('');
 }
 const soltaTudo2 = () => { apert.clear(); ent.forEach(e => { e.mx = e.my = 0; }); };
-function inicio() { sala?.fechar(); sala = null; modo = 'demo'; ctl = ['bot', 'bot']; nivel = [NIVEIS.medio, NIVEIS.medio]; vira = face = parado = guia = false; aviso(''); partida(); tela('inicio'); }
+function inicio() { perfisDe('demo'); sala?.fechar(); sala = null; modo = 'demo'; ctl = ['bot', 'bot']; nivel = [NIVEIS.medio, NIVEIS.medio]; vira = face = parado = guia = false; aviso(''); partida(); tela('inicio'); }
 function pausar() { if (modo === 'demo' || J.fase === 'fim' || !$('menu').hidden) return; soltaTudo(); parado = modo !== 'online'; tela('pausa'); }
 for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => { som('toque'); tela(b.dataset.vai); };
 $('pausa').onclick = pausar; $('voltar').onclick = () => { parado = false; tela(''); }; $('sair').onclick = $('sair2').onclick = () => { sala?.enviar({ t: 'sair' }); inicio(); };
@@ -231,7 +235,7 @@ $('som').onclick = () => { mudo = !mudo; guarda('mudo', mudo ? '1' : '0'); pSom(
 let alvo = 11; for (const b of $('alvo').children) b.onclick = () => { alvo = +b.textContent; for (const o of $('alvo').children) o.setAttribute('aria-pressed', o === b); };
 $('ir-local').onclick = () => comecar('local', ['humano', 'humano'], { alvo });
 $('guia').checked = guarda('guia') !== '0'; $('guia').onchange = () => guarda('guia', $('guia').checked ? '1' : '0');
-const treino = nv => { nivel = [nv, nv]; comecar('treino', ['humano', 'bot'], { guia: $('guia').checked }); };
+const treino = nv => { nivel = [nv, nv]; comecar('treino', ['humano', 'bot'], { guia: $('guia').checked, bot: BOTS[Object.values(NIVEIS).indexOf(nv)] }); };
 for (const b of document.querySelectorAll('[data-nv]')) b.onclick = () => treino(NIVEIS[b.dataset.nv]);
 $('revanche').onclick = () => {
   if (modo === 'local') return comecar('local', ctl, { alvo, primeiro: 1 - J.primeiro });
@@ -239,11 +243,49 @@ $('revanche').onclick = () => {
   querRev[0] = true; $('revanche').disabled = true; $('fim-s').textContent = 'Esperando o rival aceitar…'; sala?.enviar({ t: 'rev' }); tentaRev();
 };
 
+// ---------- apelido e visual ----------
+const PALETA = ['#ffe14d', '#ff3b1f', '#1238e8', '#1fbf5a', '#ff7ac6', '#ff9a1f', '#8a2be2', '#ffffff', '#17131f'];
+const ITENS = [['faixa', 'Faixa'], ['bone', 'Boné'], ['topete', 'Topete'], ['coroa', 'Coroa'], ['nada', 'Nada']];
+const GRUPOS = [['cor', 'Cor da faixa ou do item', PALETA], ['cabeca', 'Cabeça', PALETA], ['raquete', 'Raquete', PALETA.slice(0, 8)], ['item', 'Na cabeça', ITENS]];
+const PADRAO = [{ nome: 'Jogador 1', cor: '#ffe14d', cabeca: '#17131f', raquete: '#ff3b1f', item: 'faixa' }, { nome: 'Jogador 2', cor: '#ff3b1f', cabeca: '#ffffff', raquete: '#ff3b1f', item: 'faixa' }];
+const BOTS = [{ nome: 'Aprendiz', cor: '#1fbf5a', cabeca: '#ffffff', raquete: '#1fbf5a', item: 'bone' }, { nome: 'Federado', cor: '#1238e8', cabeca: '#ffffff', raquete: '#1238e8', item: 'faixa' }, { nome: 'Lenda', cor: '#ff3b1f', cabeca: '#17131f', raquete: '#ff3b1f', item: 'coroa' }];
+function limpaPerfil(o, base = PADRAO[1]) {
+  o = o && typeof o === 'object' ? o : {};
+  const nome = String(o.nome ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 12);
+  const de = (k, lista) => lista.includes(o[k]) ? o[k] : base[k];
+  return { nome: nome || base.nome, cor: de('cor', PALETA), cabeca: de('cabeca', PALETA), raquete: de('raquete', PALETA), item: ITENS.some(i => i[0] === o.item) ? o.item : base.item };
+}
+const lerPerfil = i => { let o = null; try { o = JSON.parse(guarda('perfil' + i)); } catch {} return limpaPerfil(o, PADRAO[i]); };
+const perfis = [lerPerfil(0), lerPerfil(1)], nomes = ['', ''];
+function vestir(l, p) { nomes[l] = p.nome; cena.vestir(l, p); }
+function perfisDe(m, c, o) {
+  if (m === 'local') { vestir(0, perfis[0]); vestir(1, perfis[1]); }
+  else if (m === 'treino') { vestir(0, perfis[0]); vestir(1, o.bot || BOTS[1]); }
+  else if (m === 'online') { const eu = c.indexOf('humano'); vestir(eu, perfis[0]); vestir(1 - eu, rival || { ...PADRAO[1], nome: 'Rival', cor: perfis[0].cor === '#ff3b1f' ? '#1238e8' : '#ff3b1f' }); }
+  else { vestir(0, { ...BOTS[1], nome: '' }); vestir(1, { ...BOTS[2], nome: '' }); }
+}
+let editando = 0;
+function pintarPerfil() {
+  const p = perfis[editando];
+  $('nick').value = p.nome; $('on-nome').textContent = perfis[0].nome;
+  for (const b of $('quem').children) b.setAttribute('aria-pressed', +b.dataset.i === editando);
+  for (const [k] of GRUPOS) for (const b of $('g-' + k).children) b.setAttribute('aria-pressed', b.dataset.v === p[k]);
+  cena.retrato($('retrato'), p);
+}
+function salvarPerfil() { guarda('perfil' + editando, JSON.stringify(perfis[editando])); pintarPerfil(); if (editando === 0 && sala) sala.enviar({ t: 'perfil', ...perfis[0] }); }
+$('grupos').innerHTML = GRUPOS.map(([k, nome, lista]) => `<fieldset><legend>${nome}</legend><div class="${k === 'item' ? 'itens' : 'cores'}" id="g-${k}">${lista.map(v => Array.isArray(v) ? `<button data-v="${v[0]}">${v[1]}</button>` : `<button data-v="${v}" style="--c:${v}" aria-label="${nome} ${v}"></button>`).join('')}</div></fieldset>`).join('');
+for (const [k] of GRUPOS) for (const b of $('g-' + k).children) b.onclick = () => { perfis[editando][k] = b.dataset.v; salvarPerfil(); };
+for (const b of $('quem').children) b.onclick = () => { editando = +b.dataset.i; pintarPerfil(); };
+$('nick').oninput = () => { const v = limpaPerfil({ ...perfis[editando], nome: $('nick').value }, PADRAO[editando]); perfis[editando].nome = $('nick').value.trim() ? v.nome : PADRAO[editando].nome; guarda('perfil' + editando, JSON.stringify(perfis[editando])); $('on-nome').textContent = perfis[0].nome; if (editando === 0 && sala) sala.enviar({ t: 'perfil', ...perfis[0] }); };
+$('nick').onblur = pintarPerfil;
+$('perfil-form').onsubmit = e => { e.preventDefault(); $('nick').blur(); };
+$('ir-perfil2').addEventListener('click', () => { editando = 1; });
+
 // ---------- online ----------
 const daOnline = typeof RTCPeerConnection !== 'undefined' && typeof Peer !== 'undefined' && !window.claude && !/claude/.test(location.hostname);
 $('on-ok').hidden = !daOnline; $('on-nao').hidden = daOnline;
 let pid; try { pid = sessionStorage.getItem('raquetada:pid'); } catch {} pid ||= Math.random().toString(36).slice(2, 12); try { sessionStorage.setItem('raquetada:pid', pid); } catch {}
-let dono = false, codigo = '', emJogo = false;
+let dono = false, codigo = '', emJogo = false, rival = null;
 const estado = () => ({ t: 'estado', v: VERSAO, alvo: J.alvo, primeiro: J.primeiro, placar: J.placar, n: J.n, fim: J.fase === 'fim' });
 function inicioOnline(s) {
   emJogo = true; comecar('online', dono ? ['humano', 'remoto'] : ['remoto', 'humano'], { vira: !dono, primeiro: s?.primeiro ?? 0, alvo: s?.alvo || 11 });
@@ -254,6 +296,7 @@ const num = (v, a, b) => lim(Number.isFinite(v) ? v : 0, a, b);
 function receber(m) {
   const r = ctl.indexOf('remoto'), jogando = emJogo && r >= 0;
   if (m.t === 'ping') return sala.enviar({ t: 'pong', k: m.k });
+  if (m.t === 'perfil') { const l = dono ? 1 : 0; rival = limpaPerfil(m); if (ctl[l] === 'remoto') vestir(l, rival); return; }
   if (m.t === 'pong') { const v = (performance.now() - m.k) / 1000; if (v >= 0 && v < 2) rtt += (v - rtt) * .3; return; }
   if (m.t === 'oi' && dono) {
     if (!emJogo) inicioOnline({ primeiro: Math.random() * 2 | 0, alvo: 11, placar: [0, 0], n: 0 });
@@ -280,12 +323,12 @@ function receber(m) {
 setInterval(() => sala?.enviar({ t: 'ping', k: performance.now() }), 900);
 const link = () => location.href.split('#')[0] + '#' + codigo;
 function conectar(cod, d) {
-  sala?.fechar(); dono = d; codigo = cod; emJogo = false; $('sala-c').textContent = cod; $('sala-t').textContent = d ? 'Sua sala' : 'Entrando na sala'; $('convidar').hidden = !d;
+  sala?.fechar(); dono = d; rival = null; codigo = cod; emJogo = false; $('sala-c').textContent = cod; $('sala-t').textContent = d ? 'Sua sala' : 'Entrando na sala'; $('convidar').hidden = !d;
   $('sala-s').textContent = d ? 'Abrindo a sala…' : 'Procurando a sala…'; tela('sala');
   sala = abrirSala({
     codigo: cod, dono: d, eu: pid, aoReceber: receber,
     aoStatus(on, pronta) {
-      if (on) { aviso(''); return; }
+      if (on) { aviso(''); sala?.enviar({ t: 'perfil', ...perfis[0] }); return; }
       if (emJogo) { parado = true; soltaTudo2(); J.p.forEach(p => p.carga = null); aviso('Conexão caiu. Reconectando…'); } else if (pronta && d) $('sala-s').textContent = 'Mande o convite. A partida começa quando seu amigo entrar.';
     },
     aoErro(q) {
@@ -303,7 +346,9 @@ $('convidar').onclick = async () => {
   try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); $('sala-s').textContent = 'Link copiado. Cole na conversa com seu amigo.'; } catch (e) { if (e.name !== 'AbortError') $('sala-s').textContent = 'Passe o código ' + codigo + ' para seu amigo.'; }
 };
 
-document.fonts?.load('20px "Bowlby One"'); partida(); tela('inicio');
-const conv = location.hash.slice(1).toUpperCase(); if (daOnline && /^[A-Z]{4}$/.test(conv)) { history.replaceState(null, '', location.pathname + location.search); conectar(conv, false); }
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
+document.fonts?.load('20px "Bowlby One"'); perfisDe('demo'); partida(); tela('inicio'); pintarPerfil();
+// convite por link, também com a página já aberta
+const pelaUrl = () => { const c = location.hash.slice(1).toUpperCase(); if (!daOnline || !/^[A-Z]{4}$/.test(c)) return; history.replaceState(null, '', location.pathname + location.search); if (c !== codigo || !sala) conectar(c, false); };
+addEventListener('hashchange', pelaUrl); pelaUrl();
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { nomes, get sala() { return sala; }, get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
 requestAnimationFrame(t => { ultimo = t; quadro(t); });
