@@ -8,3 +8,7 @@ Jogo de cartas multiplayer no estilo Hearthstone, com lendas brasileiras em visu
 - Botão de xingar o rival
 
 Para jogar: abra a página, toque em **Jogar online → Criar sala** e mande o convite.
+
+## Também aqui
+
+- [Raquetada](raquetada/): tênis de mesa de bonecos palito, online ou no mesmo aparelho

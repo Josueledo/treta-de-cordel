@@ -1,0 +1,178 @@
+// Desenho: tudo é traço. Recebe o estado do jogo e não muda nenhuma regra.
+import { MESA, mix, lim } from './fisica.js';
+const TINTA = '#17131f', PISO = '#b3a2fb', SOMBRA = '#8f7ce0', NUM = '#a290f0', AMARELO = '#ffe14d', BRANCO = '#fff';
+export const CORES = { drive: '#ff3b1f', smash: '#ff3b1f', corte: '#1238e8', curta: '#ffffff' };
+const FAIXA = ['#ffe14d', '#ff3b1f'], RAQ = '#ff5a43';
+const KY = .72, KZ = .62, FONTE = '"Bowlby One","Arial Black",Impact,sans-serif';
+
+export function criarCena(cv) {
+  const c = cv.getContext('2d');
+  let W = 0, H = 0, S = 100, cx = 0, cy = 0, vira = false, face = false, treme = 0, flash = 0, flashCor = AMARELO, zoom = 0;
+  const parts = [], textos = [], trilha = [], corpos = [0, 1].map(novo);
+  const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function novo() { return { pes: null, mao: null, raq: [], fita: null, inc: 0, golpe: null, festa: 0, trilha: [] }; }
+  const pr = (x, y, z = 0) => { if (vira) { x = -x; y = -y; } return [cx + x * S, cy - (y * KY + z * KZ) * S]; };
+
+  function medir(o) {
+    const d = Math.min(devicePixelRatio || 1, 2.5); W = innerWidth; H = innerHeight;
+    if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = W * d; cv.height = H * d; }
+    c.setTransform(d, 0, 0, d, 0, 0); vira = o.vira; face = o.face;
+    const h = H - o.topo - o.base; S = Math.min(W / 3.3, h / 4.75, 190);
+    cx = W / 2; cy = o.topo + h / 2 + S * .22;
+  }
+  const traco = (w = 3) => { c.lineWidth = w * S / 110; c.strokeStyle = TINTA; c.lineCap = c.lineJoin = 'round'; };
+  const poli = (ps, fill, st = true) => { c.beginPath(); ps.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (st) c.stroke(); };
+  const rodado = (x, y, lado, f) => { c.save(); c.translate(x, y); if (face && lado === 1) c.rotate(Math.PI); f(); c.restore(); };
+
+  function chao(j) {
+    c.fillStyle = PISO; c.fillRect(-40, -40, W + 80, H + 80);
+    if (flash > 0) { c.globalAlpha = flash; c.fillStyle = flashCor; c.fillRect(-40, -40, W + 80, H + 80); c.globalAlpha = 1; }
+    // placar pintado no chão
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const l of [0, 1]) {
+      const perto = (l === 1) === vira, [x, y] = [cx + (perto ? -1 : 1) * S * 1.3, cy + (perto ? 1 : -1) * S * .62];
+      rodado(x, y, l, () => {
+        const k = 1 + j.pulo[l] * .5; c.scale(k, k);
+        c.font = `${S * .62}px ${FONTE}`; c.fillStyle = j.pulo[l] > .05 ? TINTA : SOMBRA; c.fillText(j.placar[l], 0, 0);
+        if (j.sacador === l && j.fase !== 'fim') { c.beginPath(); c.arc(0, S * .42, S * .055, 0, 7); c.fillStyle = TINTA; c.fill(); }
+      });
+    }
+    if (j.rali > 3) { c.font = `${S * .2}px ${FONTE}`; c.fillStyle = SOMBRA; for (const l of face ? [0, 1] : [0]) rodado(cx + (l ? -1 : 1) * S * 1.3, cy + (l ? -1 : 1) * S * .62, l, () => { c.fillText(j.rali, 0, 0); c.font = `600 ${S * .11}px Rubik,sans-serif`; c.fillText('trocas', 0, S * .17); c.font = `${S * .2}px ${FONTE}`; }); }
+  }
+  function mesa() {
+    const { lx, ly, rede } = MESA, q = (a, b, z) => pr(a, b, z);
+    c.fillStyle = SOMBRA; const a = q(-lx, ly, MESA.chao), b = q(lx, -ly, MESA.chao);
+    c.fillRect(Math.min(a[0], b[0]) + S * .06, Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+    traco(3.4); const s = vira ? -1 : 1;
+    for (const x of [-.62, .62]) { c.beginPath(); c.moveTo(...q(x, -ly * s, 0)); c.lineTo(...q(x, -ly * s, MESA.chao)); c.stroke(); }
+    poli([q(-lx, -ly), q(lx, -ly), q(lx, ly), q(-lx, ly)], BRANCO);
+    const p1 = q(-lx, -ly * s), p2 = q(lx, -ly * s), e = S * .05;
+    poli([p1, p2, [p2[0], p2[1] + e], [p1[0], p1[1] + e]], TINTA);
+    c.lineWidth = 1.6 * S / 110; c.beginPath(); c.moveTo(...q(0, -ly)); c.lineTo(...q(0, ly)); c.stroke();
+  }
+  function rede() {
+    const { lx, rede: h } = MESA, w = lx + .12; traco(3.4);
+    const A = pr(-w, 0), B = pr(w, 0), C = pr(w, 0, h), D = pr(-w, 0, h);
+    c.globalAlpha = .82; poli([A, B, C, D], BRANCO, false); c.globalAlpha = 1; poli([A, B, C, D]);
+    c.lineWidth = .9 * S / 110; c.beginPath();
+    for (let i = 1; i < 18; i++) { const k = i / 18; c.moveTo(mix(A[0], B[0], k), A[1]); c.lineTo(mix(A[0], B[0], k), D[1]); } c.stroke();
+  }
+
+  function membro(a, b, comp, dobra) { // joelho/cotovelo por IK, traçado em curva
+    const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, L = comp * S, h = d < L ? Math.sqrt(L * L - d * d) / 2 : 0;
+    const k = [(a[0] + b[0]) / 2 - dy / d * h * dobra, (a[1] + b[1]) / 2 + dx / d * h * dobra];
+    c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(k[0] + (k[0] - (a[0] + b[0]) / 2) * .6, k[1] + (k[1] - (a[1] + b[1]) / 2) * .6, ...b); c.stroke();
+  }
+  function boneco(j, l, dt) {
+    const p = j.p[l], k = corpos[l], f = l ? -1 : 1, piso = MESA.chao, px = p.x, py = p.y;
+    const vx = p.vx || 0, vy = p.vy || 0, perto = (l === 1) === vira, sx = vira ? -1 : 1;
+    const mergulho = p.mergulho > 0 ? Math.min(1, p.mergulho / .25) : 0, mx = (p.mdir || 0) * mergulho;
+    // pés: ficam plantados e dão passadas
+    if (!k.pes) k.pes = [-1, 1].map(s => ({ x: px + s * .2, y: py, s, n: 1, de: [0, 0], z: 0 }));
+    const anda = Math.hypot(vx, vy);
+    for (const q of k.pes) {
+      const ax = px + q.s * (.2 + (mergulho ? .28 : 0)) + vx * .07 - mx * .35, ay = py - f * .04 * q.s * f + vy * .05;
+      if (q.n >= 1 && Math.hypot(ax - q.x, ay - q.y) > .15 + anda * .04 && k.pes.every(o => o === q || o.n > .45)) { q.n = 0; q.de = [q.x, q.y]; }
+      if (q.n < 1) { q.n = Math.min(1, q.n + dt / .1); q.x = mix(q.de[0], ax, q.n); q.y = mix(q.de[1], ay, q.n); q.z = Math.sin(q.n * Math.PI) * .13; if (q.n === 1 && anda > 1.5) poeira(q.x, q.y); } else q.z = 0;
+      if (Math.hypot(ax - q.x, ay - q.y) > .9) { q.x = ax; q.y = ay; }
+    }
+    k.festa = Math.max(0, k.festa - dt); k.triste = Math.max(0, (k.triste || 0) - dt);
+    const t = j.agora, resp = Math.sin(t * 5 + l * 2) * .015, pulo = k.festa > 0 ? Math.abs(Math.sin(k.festa * 9)) * .3 : 0;
+    const carga = p.carga ? Math.min(1, p.carga.t / .34) : 0;
+    k.inc = mix(k.inc, lim(vx * .075, -.24, .24) + mx * .5, Math.min(1, dt * 14));
+    const qz = piso + .74 - carga * .13 - mergulho * .28 + resp + pulo, hx = px + k.inc * .25, hy = py;
+    const oz = qz + .5 - mergulho * .2 - (k.triste > 0 ? .1 : 0), ox = hx + k.inc + (k.triste > 0 ? .07 : 0), oy = py + f * (.14 + carga * .05);
+    const cz = oz + .25, kx = ox + k.inc * .35 + (k.triste > 0 ? .08 : 0);
+    // raquete
+    const lad = p.mao || f; let alvo;
+    if (k.golpe) {
+      const g = k.golpe; g.t += dt; const u = Math.min(1, g.t / .17), e = 1 - (1 - u) ** 3, alto = g.nome === 'smash' ? .55 : g.g === 'drive' ? .5 : -.15;
+      alvo = [mix(g.x + lad * .06, ox - lad * .32, e), mix(g.y, py + f * .5, e), mix(g.z, oz + alto * .6, e)];
+      if (g.t > .3) k.golpe = null;
+    } else if (k.festa > 0) alvo = [ox + lad * .2, oy, oz + .62 + pulo * .3];
+    else if (p.carga) alvo = [ox + lad * (.3 + .34 * carga), py - f * .34 * carga, p.carga.g === 'drive' ? oz - .42 * carga : p.carga.g === 'corte' ? oz + .32 * carga : oz - .05];
+    else alvo = [ox + lad * .36, py + f * .3, oz - .24 + resp * 2];
+    if (!k.mao) k.mao = alvo; const vel = k.golpe ? 1 : Math.min(1, dt * 16); k.mao = k.mao.map((v, i) => mix(v, alvo[i], vel));
+    const [rx, ry, rz] = k.mao;
+
+    // sombra
+    const so = pr(px + k.inc * .4, py, piso); c.fillStyle = SOMBRA; c.beginPath(); c.ellipse(so[0], so[1], S * (.34 + mergulho * .2), S * .075, 0, 0, 7); c.fill();
+    const Q = pr(hx, hy, qz), O = pr(ox, oy, oz), M = pr(rx, ry, rz), C = pr(kx, oy, cz);
+    traco(4.4);
+    for (const q of k.pes) { const P = pr(q.x, q.y, piso + q.z + (pulo ? pulo * .7 : 0)); membro(Q, P, .56, -q.s * sx); c.beginPath(); c.moveTo(...P); c.lineTo(P[0] + S * .07 * (Math.sign(vx * sx) || q.s * sx), P[1]); c.stroke(); }
+    // rastro da raquete
+    k.raq.push({ p: M, t }); while (k.raq.length && t - k.raq[0].t > .09) k.raq.shift();
+    const desenhaRaq = () => {
+      if (k.golpe && k.raq.length > 2) { c.strokeStyle = TINTA; c.lineWidth = S * .2; const cam = () => { c.beginPath(); k.raq.forEach((r, i) => i ? c.lineTo(...r.p) : c.moveTo(...r.p)); c.stroke(); }; cam(); c.strokeStyle = RAQ; c.lineWidth = S * .14; cam(); traco(4.4); }
+      const an = Math.atan2(M[1] - O[1], M[0] - O[0]); c.save(); c.translate(...M); c.rotate(an);
+      traco(4); c.beginPath(); c.moveTo(0, 0); c.lineTo(S * .09, 0); c.stroke(); c.beginPath(); c.ellipse(S * .17, 0, S * .115, S * .095, 0, 0, 7); c.fillStyle = RAQ; c.fill(); traco(3); c.stroke(); c.restore(); traco(4.4);
+    };
+    if (perto) { desenhaRaq(); }
+    // tronco e braço livre
+    c.beginPath(); c.moveTo(...Q); c.quadraticCurveTo((Q[0] + O[0]) / 2 - k.inc * S * .25 * sx, (Q[1] + O[1]) / 2, ...O); c.stroke();
+    const livre = k.festa > 0 ? pr(ox - lad * .25, oy, oz + .5) : j.fase === 'saque' && j.sacador === l && j.naMao ? pr(j.naMao.x, j.naMao.y, Math.min(j.naMao.z, .28) - .03) : pr(ox - lad * (.3 + .1 * carga) - mx * .3, py + f * .22, oz - .2 + carga * .22);
+    membro(O, livre, .56, lad * sx); membro(O, M, .6, -lad * sx);
+    // fita da cabeça
+    const nu = [C[0] - (vx * sx) * S * .01, C[1]], n = 5;
+    if (!k.fita) k.fita = Array.from({ length: n }, () => [...nu]);
+    k.fita.forEach((q, i) => { const a = i ? k.fita[i - 1] : nu; q[0] += -vx * sx * dt * 20 + Math.sin(t * 9 + i) * S * .002; q[1] += dt * S * .9; const dx = q[0] - a[0], dy = q[1] - a[1], d = Math.hypot(dx, dy) || 1, m = S * .065; if (d > m) { q[0] = a[0] + dx / d * m; q[1] = a[1] + dy / d * m; } });
+    for (const [w, cor] of [[7.5, TINTA], [3.6, FAIXA[l]]]) { c.strokeStyle = cor; c.lineWidth = w * S / 110; c.beginPath(); c.moveTo(...nu); k.fita.forEach(q => c.lineTo(...q)); c.stroke(); }
+    traco(4); const R = S * .135; c.beginPath(); c.arc(C[0], C[1], R, 0, 7); c.fillStyle = l ? BRANCO : TINTA; c.fill(); c.stroke();
+    c.save(); c.clip(); c.fillStyle = FAIXA[l]; c.fillRect(C[0] - R * 1.2, C[1] - R * .55, R * 2.4, R * .55); c.strokeStyle = TINTA; c.lineWidth = 2 * S / 110; c.strokeRect(C[0] - R * 1.4, C[1] - R * .55, R * 2.8, R * .55); c.restore();
+    if (!perto) desenhaRaq();
+    // barra de força embaixo do jogador
+    if (p.carga && !p.oculto) {
+      const B = pr(px, py, piso), w = S * .5, h = S * .07, yy = B[1] + S * .13; c.fillStyle = BRANCO; traco(2.6); c.beginPath(); c.rect(B[0] - w / 2, yy, w, h); c.fill();
+      c.fillStyle = p.carga.f >= 1 ? AMARELO : CORES[p.carga.g] === BRANCO ? SOMBRA : CORES[p.carga.g]; c.fillRect(B[0] - w / 2, yy, w * p.carga.f, h); c.stroke();
+    }
+  }
+  function bola(j) {
+    const b = j.b; if (!b) return;
+    const so = Math.abs(b.x) < MESA.lx && Math.abs(b.y) < MESA.ly && b.z > -.03, q = pr(b.x, b.y, so ? 0 : MESA.chao);
+    c.fillStyle = so ? 'rgba(23,19,31,.28)' : SOMBRA; c.beginPath(); c.ellipse(q[0], q[1], S * .06, S * .03, 0, 0, 7); c.fill();
+    const P = pr(b.x, b.y, b.z), t = j.agora;
+    if (j.fase === 'jogo') trilha.push({ p: P, t, cor: CORES[j.cor] || BRANCO }); while (trilha.length && t - trilha[0].t > .17) trilha.shift();
+    for (const borda of [1, 0]) for (let i = 1; i < trilha.length; i++) {
+      const k = 1 - (t - trilha[i].t) / .17; c.beginPath(); c.moveTo(...trilha[i - 1].p); c.lineTo(...trilha[i].p); c.lineCap = 'round';
+      c.lineWidth = S * .1 * k + (borda ? 4 * S / 110 : 0); c.strokeStyle = borda ? TINTA : trilha[i].cor; c.stroke();
+    }
+    if (j.guia != null) { const r = S * (.085 + Math.abs(j.guia) * 1.1), ok = Math.abs(j.guia) < .045; c.beginPath(); c.arc(...P, r, 0, 7); c.lineWidth = (ok ? 6 : 2.5) * S / 110; c.strokeStyle = ok ? AMARELO : TINTA; c.stroke(); }
+    traco(3.2); c.beginPath(); c.arc(...P, S * .058, 0, 7); c.fillStyle = '#ffb02e'; c.fill(); c.stroke();
+  }
+  function poeira(x, y) { if (calmo) return; for (let i = 0; i < 2; i++) parts.push({ q: pr(x, y, MESA.chao), v: [(Math.random() - .5) * S, -Math.random() * S * .5], t: 0, d: .25, tipo: 'pó' }); }
+  function efeitos(dt) {
+    for (let i = parts.length; i--;) {
+      const a = parts[i]; a.t += dt; if (a.t > a.d) { parts.splice(i, 1); continue; } const k = a.t / a.d; c.globalAlpha = 1;
+      if (a.tipo === 'anel') { c.strokeStyle = a.cor || TINTA; c.lineWidth = 3 * (1 - k) * S / 110; c.beginPath(); c.ellipse(a.q[0], a.q[1], S * (.05 + k * .2), S * (.03 + k * .12), 0, 0, 7); c.stroke(); }
+      else if (a.tipo === 'pó') { a.q[0] += a.v[0] * dt; a.q[1] += a.v[1] * dt; c.fillStyle = BRANCO; c.beginPath(); c.arc(a.q[0], a.q[1], S * .03 * (1 - k), 0, 7); c.fill(); }
+      else { c.strokeStyle = a.cor; c.lineWidth = 5 * (1 - k) * S / 110; c.lineCap = 'round'; for (let n = 0; n < a.n; n++) { const g = a.g + n * Math.PI * 2 / a.n, r = S * (.12 + k * .34); c.beginPath(); c.moveTo(a.q[0] + Math.cos(g) * r, a.q[1] + Math.sin(g) * r); c.lineTo(a.q[0] + Math.cos(g) * (r + S * .13 * (1 - k)), a.q[1] + Math.sin(g) * (r + S * .13 * (1 - k))); c.stroke(); } }
+    }
+    for (let i = textos.length; i--;) {
+      const a = textos[i]; a.t += dt; if (a.t > a.d) { textos.splice(i, 1); continue; }
+      const e = Math.min(1, a.t / .09), k = mix(1.7, 1, e), some = Math.min(1, (a.d - a.t) / .15);
+      for (const l of a.ambos && face ? [0, 1] : [a.lado]) {
+        let [x, y] = a.ambos ? [cx, cy + (face ? (l ? -1 : 1) * S * .6 : 0)] : pr(a.x, a.y, -.9);
+        x = lim(x, S * .6, W - S * .6); if (!a.ambos) y = ((l === 1) === vira) ? y + S * .2 : pr(a.x, a.y, 1.25)[1];
+        rodado(x, y, l, () => { c.globalAlpha = some; c.rotate(a.g); c.scale(k, k); c.textAlign = 'center'; c.textBaseline = 'middle'; const f = Math.min(a.tam * S, W / (a.s.length * .82)); c.font = `${f}px ${FONTE}`; c.lineJoin = 'round'; c.lineWidth = f * .26; c.strokeStyle = TINTA; c.strokeText(a.s, 0, 0); c.fillStyle = a.cor; c.fillText(a.s, 0, 0); });
+      }
+      c.globalAlpha = 1;
+    }
+  }
+  return {
+    pr, medir, limpar() { trilha.length = parts.length = textos.length = 0; corpos[0] = novo(); corpos[1] = novo(); }, semTrilha() { trilha.length = 0; },
+    golpe(l, g) { corpos[l].golpe = { ...g, t: 0 }; corpos[l].raq = []; },
+    emocao(v, longa) { corpos[v].festa = longa ? 9 : 1.1; corpos[1 - v].triste = longa ? 9 : 1.1; },
+    quique(p, cor) { parts.push({ tipo: 'anel', q: pr(p.x, p.y), t: 0, d: .35, cor }); },
+    estalo(p, cor, n = 8) { parts.push({ tipo: 'raio', q: pr(p.x, p.y, p.z), t: 0, d: .28, cor, n, g: Math.random() * 3 }); },
+    texto(s, o) { textos.push({ s, t: 0, d: .7, tam: .24, cor: BRANCO, lado: 0, g: (Math.random() - .5) * .14, ...o }); },
+    tremer(k) { if (!calmo) { treme = Math.max(treme, k); zoom = Math.max(zoom, k); } }, piscar(cor, k = .8) { flash = calmo ? k * .3 : k; flashCor = cor; },
+    desenhar(j, dt, o) {
+      medir(o); c.save(); treme *= Math.exp(-dt * 11); zoom *= Math.exp(-dt * 9); flash = Math.max(0, flash - dt * 2.2);
+      const z = 1 + zoom * .025; c.translate(W / 2, H / 2); c.scale(z, z); c.translate(-W / 2 + (Math.random() - .5) * treme * 9, -H / 2 + (Math.random() - .5) * treme * 9);
+      chao(j); const longe = vira ? 0 : 1, by = (j.b?.y ?? 0) * (vira ? -1 : 1), fb = by > Math.abs(j.p[longe].y) - .05;
+      if (fb) bola(j); boneco(j, longe, dt); mesa(); const atras = !fb && by > 0; if (atras) bola(j); rede();
+      const fr = !fb && !atras, tras = by < -Math.abs(j.p[1 - longe].y) + .02; if (fr && !tras) bola(j); boneco(j, 1 - longe, dt); if (fr && tras) bola(j);
+      efeitos(dt); c.restore();
+    },
+  };
+}
