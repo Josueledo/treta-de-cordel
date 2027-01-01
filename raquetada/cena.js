@@ -1,8 +1,8 @@
 // Desenho: tudo é traço. Recebe o estado do jogo e não muda nenhuma regra.
-import { MESA, mix, lim } from './fisica.js?v=5';
+import { MESA, mix, lim, raq } from './fisica.js?v=6';
 const TINTA = '#17131f', PISO = '#b3a2fb', SOMBRA = '#8f7ce0', NUM = '#a290f0', AMARELO = '#ffe14d', BRANCO = '#fff';
 export const CORES = { mega: '#ff3b1f', balao: '#ffffff', drive: '#ff3b1f', smash: '#ff3b1f', corte: '#1238e8', curta: '#ffffff' };
-const VISUAL = [{ nome: '', cor: '#ffe14d', cabeca: TINTA, raquete: '#ff3b1f', item: 'faixa' }, { nome: '', cor: '#ff3b1f', cabeca: BRANCO, raquete: '#ff3b1f', item: 'faixa' }];
+const VISUAL = [{ nome: '', cor: '#ffe14d', cabeca: TINTA, raquete: '#ff3b1f', item: 'faixa', rq: 'classica', festa: 'pulo' }, { nome: '', cor: '#ff3b1f', cabeca: BRANCO, raquete: '#ff3b1f', item: 'faixa', rq: 'classica', festa: 'pulo' }];
 // cabeça com o item escolhido; usada no jogo e no retrato do menu
 function cabeca(c, C, R, v, dir, fita, lw) {
   c.lineCap = c.lineJoin = 'round';
@@ -19,7 +19,7 @@ function cabeca(c, C, R, v, dir, fita, lw) {
     c.beginPath(); c.arc(C[0], C[1], R, 0, 7); c.strokeStyle = TINTA; c.lineWidth = lw; c.stroke();
   }
 }
-function raquete(c, M, an, S, cor, lw) { c.save(); c.translate(...M); c.rotate(an); c.strokeStyle = TINTA; c.lineCap = 'round'; c.lineWidth = lw; c.beginPath(); c.moveTo(0, 0); c.lineTo(S * .09, 0); c.stroke(); c.beginPath(); c.ellipse(S * .17, 0, S * .115, S * .095, 0, 0, 7); c.fillStyle = cor; c.fill(); c.lineWidth = lw * .75; c.stroke(); c.restore(); }
+function raquete(c, M, an, S, cor, lw, rq) { const [fx, fy] = raq(rq).forma; c.save(); c.translate(...M); c.rotate(an); c.strokeStyle = TINTA; c.lineCap = 'round'; c.lineWidth = lw; c.beginPath(); c.moveTo(0, 0); c.lineTo(S * .09, 0); c.stroke(); c.beginPath(); c.ellipse(S * (.08 + .09 * fy), 0, S * .115 * fy, S * .095 * fx, 0, 0, 7); c.fillStyle = cor; c.fill(); c.lineWidth = lw * .75; c.stroke(); c.restore(); }
 const KY = .72, KZ = .62, FONTE = '"Bowlby One","Arial Black",Impact,sans-serif';
 
 export function criarCena(cv) {
@@ -99,10 +99,13 @@ export function criarCena(cv) {
     }
     k.salto = Math.max(0, k.salto - dt); const voo = k.salto > 0 ? Math.sin(Math.PI * (1 - k.salto / .6)) * .55 : 0;
     k.festa = Math.max(0, k.festa - dt); k.triste = Math.max(0, (k.triste || 0) - dt);
-    const t = j.agora, resp = Math.sin(t * 5 + l * 2) * .015, pulo = k.festa > 0 ? Math.abs(Math.sin(k.festa * 9)) * .3 : 0;
+    const t = j.agora, resp = Math.sin(t * 5 + l * 2) * .015, fz = k.festa > 0 ? k.festa : 0, ft = vis.festa || 'pulo', w = fz * 11;
+    const pulo = !fz ? 0 : ft === 'pulo' ? Math.abs(Math.sin(fz * 9)) * .3 : ft === 'giro' ? Math.abs(Math.sin(fz * 7)) * .12 : ft === 'danca' ? Math.abs(Math.sin(w)) * .06 : 0;
+    const afunda = !fz ? 0 : ft === 'joelho' ? .32 : ft === 'forca' ? .08 : 0;
     const carga = p.carga ? Math.min(1, p.carga.t / .34) : 0;
     k.inc = mix(k.inc, lim(vx * .075, -.24, .24) + mx * .5, Math.min(1, dt * 14));
-    const qz = piso + .74 - carga * .13 - mergulho * .28 + resp + pulo + voo, hx = px + k.inc * .25, hy = py;
+    if (fz && ft === 'danca') k.inc = Math.sin(w) * .2; else if (fz && ft === 'joelho') k.inc = -f * .0;
+    const qz = piso + .74 - carga * .13 - mergulho * .28 + resp + pulo + voo - afunda, hx = px + k.inc * .25, hy = py;
     const oz = qz + .5 - mergulho * .2 - (k.triste > 0 ? .1 : 0), ox = hx + k.inc + (k.triste > 0 ? .07 : 0), oy = py + f * (.14 + carga * .05);
     const cz = oz + .25, kx = ox + k.inc * .35 + (k.triste > 0 ? .08 : 0);
     // raquete
@@ -111,7 +114,14 @@ export function criarCena(cv) {
       const g = k.golpe; g.t += dt; const u = Math.min(1, g.t / .17), e = 1 - (1 - u) ** 3, alto = g.nome === 'mega' ? .8 : g.nome === 'smash' ? .55 : g.g === 'drive' ? .5 : -.15;
       alvo = [mix(g.x + lad * .06, ox - lad * .32, e), mix(g.y, py + f * .5, e), mix(g.z, oz + alto * .6, e)];
       if (g.t > .3) k.golpe = null;
-    } else if (k.festa > 0) alvo = [ox + lad * .2, oy, oz + .62 + pulo * .3];
+    } else if (fz) alvo = ({
+      pulo: [ox + lad * .2, oy, oz + .62 + pulo * .3],
+      danca: [ox + lad * .3, oy, oz + .3 + Math.sin(w) * .25],
+      giro: [ox + Math.cos(fz * 16) * .34, oy + Math.sin(fz * 16) * .14, oz + .72],
+      joelho: [ox + lad * .46, oy, oz + .5],
+      forca: [ox + lad * .26, oy, oz + .36],
+      provoca: [ox + lad * .12, oy + f * .62, oz + .12 + Math.sin(fz * 14) * .05],
+    })[ft] || [ox + lad * .2, oy, oz + .62];
     else if (p.carga) alvo = [ox + lad * (.3 + .34 * carga), py - f * .34 * carga, p.carga.g === 'drive' ? oz - .42 * carga : p.carga.g === 'corte' ? oz + .32 * carga : oz - .05];
     else alvo = [ox + lad * .36, py + f * .3, oz - .24 + resp * 2];
     if (!k.mao) k.mao = alvo; const vel = k.golpe ? 1 : Math.min(1, dt * 16); k.mao = k.mao.map((v, i) => mix(v, alvo[i], vel));
@@ -126,12 +136,15 @@ export function criarCena(cv) {
     k.raq.push({ p: M, t }); while (k.raq.length && t - k.raq[0].t > .09) k.raq.shift();
     const desenhaRaq = () => {
       if (k.golpe && k.raq.length > 2) { c.strokeStyle = TINTA; c.lineWidth = S * .2; const cam = () => { c.beginPath(); k.raq.forEach((r, i) => i ? c.lineTo(...r.p) : c.moveTo(...r.p)); c.stroke(); }; cam(); c.strokeStyle = vis.raquete; c.lineWidth = S * .14; cam(); traco(4.4); }
-      raquete(c, M, Math.atan2(M[1] - O[1], M[0] - O[0]), S, vis.raquete, 4 * S / 110); traco(4.4);
+      raquete(c, M, Math.atan2(M[1] - O[1], M[0] - O[0]), S, vis.raquete, 4 * S / 110, vis.rq); traco(4.4);
     };
     if (perto) { desenhaRaq(); }
     // tronco e braço livre
     c.beginPath(); c.moveTo(...Q); c.quadraticCurveTo((Q[0] + O[0]) / 2 - k.inc * S * .25 * sx, (Q[1] + O[1]) / 2, ...O); c.stroke();
-    const livre = k.festa > 0 ? pr(ox - lad * .25, oy, oz + .5) : j.fase === 'saque' && j.sacador === l && j.naMao ? pr(j.naMao.x, j.naMao.y, Math.min(j.naMao.z, .28) - .03) : pr(ox - lad * (.3 + .1 * carga) - mx * .3, py + f * .22, oz - .2 + carga * .22);
+    const livre = fz ? pr(...({
+      pulo: [ox - lad * .25, oy, oz + .5], danca: [ox - lad * .3, oy, oz + .3 - Math.sin(w) * .25], giro: [ox - lad * .3, oy, oz + .45],
+      joelho: [ox - lad * .46, oy, oz + .5], forca: [ox - lad * .3, oy, oz + .3 + Math.abs(Math.sin(fz * 12)) * .12], provoca: [ox - lad * .2, oy, oz - .28],
+    })[ft] || [ox - lad * .25, oy, oz + .5]) : j.fase === 'saque' && j.sacador === l && j.naMao ? pr(j.naMao.x, j.naMao.y, Math.min(j.naMao.z, .28) - .03) : pr(ox - lad * (.3 + .1 * carga) - mx * .3, py + f * .22, oz - .2 + carga * .22);
     membro(O, livre, .56, lad * sx); membro(O, M, .6, -lad * sx);
     // fita da cabeça
     const nu = [C[0] - (vx * sx) * S * .01, C[1]], n = 5;
@@ -206,14 +219,24 @@ export function criarCena(cv) {
   return {
     pr, medir, limpar() { trilha.length = parts.length = textos.length = 0; corpos[0] = novo(); corpos[1] = novo(); }, semTrilha() { trilha.length = 0; },
     vestir(l, v) { VISUAL[l] = { ...v }; },
-    retrato(cv, v) {
-      const d = Math.min(devicePixelRatio || 1, 2.5), w = cv.clientWidth || 160, h = cv.clientHeight || 160; cv.width = w * d; cv.height = h * d;
+    retrato(cv, v, tempo) {
+      const d = Math.min(devicePixelRatio || 1, 2.5), w = cv.clientWidth || 160, h = cv.clientHeight || 160;
+      if (cv.width !== Math.round(w * d)) { cv.width = w * d; cv.height = h * d; }
       const q = cv.getContext('2d'); q.setTransform(d, 0, 0, d, 0, 0); q.clearRect(0, 0, w, h); const s = h / 2.3, lw = 4 * s / 110, x = w / 2, ch = h * .93;
+      // a cada 2,4 s: pose parada e depois a comemoração
+      const u = tempo ? tempo % 2.4 : 0, fz = u > 1 ? u - 1 : 0, ft = v.festa || 'pulo', wv = fz * 11;
+      const hop = !fz ? 0 : ft === 'pulo' ? Math.abs(Math.sin(fz * 9)) * .28 : ft === 'giro' ? Math.abs(Math.sin(fz * 7)) * .1 : ft === 'danca' ? Math.abs(Math.sin(wv)) * .06 : 0;
+      const baixa = !fz ? 0 : ft === 'joelho' ? .3 : ft === 'forca' ? .06 : 0, sway = fz && ft === 'danca' ? Math.sin(wv) * .12 : 0;
+      const Y = k => ch - (k + hop - baixa) * s, X = k => x + (k + sway) * s;
+      const Q = [X(0), Y(.72)], O = [X(-.04 + sway), Y(1.24)], C = [X(-.06 + sway * 1.5), Y(1.5)];
+      const M = !fz ? [x + s * .5, ch - s * 1.02] : ({ pulo: [X(.3), Y(1.9)], danca: [X(.35), Y(1.35 + Math.sin(wv) * .25)], giro: [X(Math.cos(fz * 16) * .34), Y(1.98)], joelho: [X(.5), Y(1.6)], forca: [X(.3), Y(1.58)], provoca: [X(.58), Y(1.2)] })[ft];
+      const L = !fz ? [x - s * .4, ch - s * .78] : ({ pulo: [X(-.35), Y(1.75)], danca: [X(-.35), Y(1.35 - Math.sin(wv) * .25)], giro: [X(-.32), Y(1.7)], joelho: [X(-.5), Y(1.6)], forca: [X(-.32), Y(1.42 + Math.abs(Math.sin(fz * 12)) * .1)], provoca: [X(-.22), Y(.95)] })[ft];
+      const pe = [x - s * (.28 + (ft === 'joelho' && fz ? .12 : 0)), ch - hop * s], pd = [x + s * (.28 + (ft === 'joelho' && fz ? .12 : 0)), ch - hop * s];
       q.fillStyle = SOMBRA; q.beginPath(); q.ellipse(x, ch, s * .4, s * .08, 0, 0, 7); q.fill(); q.strokeStyle = TINTA; q.lineCap = q.lineJoin = 'round'; q.lineWidth = lw * 1.1;
-      const Q = [x, ch - s * .72], O = [x - s * .04, ch - s * 1.24], C = [x - s * .06, ch - s * 1.5], M = [x + s * .5, ch - s * 1.02];
-      q.beginPath(); q.moveTo(x - s * .28, ch); q.quadraticCurveTo(x - s * .32, ch - s * .4, ...Q); q.quadraticCurveTo(x + s * .32, ch - s * .4, x + s * .28, ch); q.moveTo(x - s * .28, ch); q.lineTo(x - s * .38, ch); q.moveTo(x + s * .28, ch); q.lineTo(x + s * .38, ch);
-      q.moveTo(...Q); q.quadraticCurveTo(x - s * .12, ch - s * 1, ...O); q.moveTo(...O); q.quadraticCurveTo(x - s * .5, ch - s * 1.05, x - s * .4, ch - s * .78); q.moveTo(...O); q.quadraticCurveTo(x + s * .32, ch - s * 1.4, ...M); q.stroke();
-      raquete(q, M, -.5, s, v.raquete, lw); cabeca(q, C, s * .135, v, 1, [[C[0] - s * .1, C[1] + s * .02], [C[0] - s * .17, C[1] + s * .06], [C[0] - s * .25, C[1] + s * .07], [C[0] - s * .31, C[1] + s * .12]], lw);
+      q.beginPath(); q.moveTo(...pe); q.quadraticCurveTo(pe[0] - s * .06, (pe[1] + Q[1]) / 2 - baixa * s * .2, ...Q); q.quadraticCurveTo(pd[0] + s * .06, (pd[1] + Q[1]) / 2 - baixa * s * .2, ...pd);
+      q.moveTo(...pe); q.lineTo(pe[0] - s * .1, pe[1]); q.moveTo(...pd); q.lineTo(pd[0] + s * .1, pd[1]);
+      q.moveTo(...Q); q.quadraticCurveTo(X(-.12), (Q[1] + O[1]) / 2, ...O); q.moveTo(...O); q.quadraticCurveTo((O[0] + L[0]) / 2 - s * .12, (O[1] + L[1]) / 2 + s * .12, ...L); q.moveTo(...O); q.quadraticCurveTo((O[0] + M[0]) / 2 + s * .05, (O[1] + M[1]) / 2 - s * .15, ...M); q.stroke();
+      raquete(q, M, Math.atan2(M[1] - O[1], M[0] - O[0]), s, v.raquete, lw, v.rq); cabeca(q, C, s * .135, v, 1, [[C[0] - s * .1, C[1] + s * .02], [C[0] - s * .17, C[1] + s * .06], [C[0] - s * .25, C[1] + s * .07], [C[0] - s * .31, C[1] + s * .12]], lw);
     },
     golpe(l, g) { corpos[l].golpe = { ...g, t: 0 }; corpos[l].raq = []; if (g.nome === 'mega') corpos[l].salto = .6; },
     mega(e, l) {
