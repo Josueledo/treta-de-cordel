@@ -72,10 +72,11 @@ export function golpear(e) {
     const f = -y / (ty - y), Tm = Math.sqrt(2 * .185 / (g * f * (1 - f)));
     T = Tm * (1 + .45 * (1 - pow)); err = 0;
   } else if (!balao) err += (e.est * .22 + (q > jb ? .18 : 0)) / R.controle;
+  if (e.turbo && !e.saque && !balao) T *= .8; // item Turbo da mesa
   // a Espelho devolve parte do giro do rival ao contrário
   if (R.inverte && !e.saque && !balao && nome !== 'mega' && nome !== 'fogo') efeito = mix(efeito, -e.inc, .55);
 
-  const s = { t0, x, y, z, vx: (tx - x - ax * T * T / 2) / T, vy: (ty - y) / T, vz: (-z + g * T * T / 2) / T + err, ax, g };
+  const s = { t0, x, y, z, vx: (tx - x - ax * T * T / 2) / T, vy: (ty - y) / T, vz: (-z + g * T * T / 2) / T + err, ax: ax + (e.vento || 0), g };
   const tb = cai(s, 0), tn = -y / s.vy, n = em(s, tn);
   let fim;
   const fecha = (sg, dur) => { sg.t1 = sg.t0 + dur; seg.push(sg); };
@@ -92,7 +93,7 @@ export function golpear(e) {
     const mega = nome === 'mega' || nome === 'fogo';
     const ky = mega ? 1.25 : balao ? .6 : e.g === 'curta' ? .42 : .74 + .2 * lim(efeito, -1, 1);
     const kz = mega ? .5 : balao ? .92 : e.g === 'curta' ? .62 : efeito > 0 ? .98 : .8;
-    const b = { t0: s.t1, x: a.x, y: a.y, z: 0, vx: (s.vx + ax * tb) * (ky + .1), vy: s.vy * ky, vz: Math.max(mega ? .7 : e.g === 'curta' ? 1 : 1.2, -vq * kz), ax: ax * 1.2, g: 5.2 };
+    const b = { t0: s.t1, x: a.x, y: a.y, z: 0, vx: (s.vx + s.ax * tb) * (ky + .1), vy: s.vy * ky, vz: Math.max(mega ? .7 : e.g === 'curta' ? 1 : 1.2, -vq * kz), ax: ax * 1.2 + (e.vento || 0), g: 5.2 };
     const t2 = 2 * b.vz / b.g, c = em(b, t2), naMesa = Math.abs(c.x) <= MESA.lx && c.y <= MESA.ly;
     fecha(b, naMesa ? t2 : cai(b, MESA.chao)); fim = { t: b.t1, tipo: 'ponto' };
   }
@@ -146,12 +147,14 @@ export function planejar(tr, eu, rival, lado, rali, nv, rq) {
   }
   const { c, py } = melhor, rs = Math.random() < .5 ? 1 : -1, ops = [];
   for (const g of GOLPES) for (const pow of [.35, .65, 1]) for (const ax of [-.85, -.4, 0, .4, .85]) for (const ay of [0, .6]) {
-    const o = { lado, g, pow, ax, ay, dt: 0, x: c.x, y: c.y, z: c.z, inc: tr.efeito, est: 0, rs, rali, rq };
+    const o = { lado, g, pow, ax, ay, dt: 0, x: c.x, y: c.y, z: c.z, inc: tr.efeito, est: 0, rs, rali, rq, vento: nv.vento || 0 };
     const r = golpear(o); if (r.fim.tipo !== 'ponto') continue;
     const k = contato(r, rival.x, rival.y);
     const risco = [-.05, .05].filter(dt => { const b = posicao(tr, c.t + dt); return golpear({ ...o, dt, x: b.x, y: b.y, z: b.z }).fim.tipo !== 'ponto'; }).length;
     const nota = Math.abs(k.x - rival.x) * 1.3 + k.dist * .5 - k.t * 1.15 - risco * .9 + (g === 'curta' ? (Math.abs(rival.y) > 2 ? .5 : -.5) : 0) - (k.z > .3 ? .4 : 0) + (g === 'corte' ? .25 : 0);
-    ops.push({ ...o, nota: nota + Math.random() * .5 + (1 - nv.esperto) * Math.random() * 3 });
+    // personalidade: paredão ama o corte, canhão ama força, maluco ama curva
+    const gosto = nv.estilo === 'corte' ? (g === 'corte' ? 1.4 : -.4) : nv.estilo === 'ataque' ? (g === 'drive' ? pow * 1.2 : -.6) : nv.estilo === 'maluco' ? Math.abs(ax) * 1.1 + (g === 'curta' ? .4 : 0) : 0;
+    ops.push({ ...o, nota: nota + gosto + Math.random() * .5 + (1 - nv.esperto) * Math.random() * 3 });
   }
   ops.sort((a, b) => b.nota - a.nota);
   const o = ops[0] || { g: 'corte', pow: .5, ax: 0, ay: 0 };

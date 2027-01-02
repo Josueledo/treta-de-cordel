@@ -83,3 +83,9 @@ ul{padding-left:18px;display:grid;gap:8px;font-size:15px}
 #menu .ms button{min-height:46px;font-size:15px}#menu .ms button:disabled{opacity:.6;box-shadow:none}
 .gp.bater.fogo{box-shadow:0 5px 0 var(--t),0 0 0 7px #ff9a1f,0 0 0 11px var(--t)}
 .gp.bater.fogo::before{content:"FOGO PRONTO";position:absolute;bottom:-4px;left:50%;transform:translate(-50%,100%);background:#ff9a1f;color:var(--t);border:2px solid var(--t);font-size:11px;padding:3px 6px;border-radius:7px;white-space:nowrap}
+#menu .g small{display:block;font:700 12px/1.2 Rubik,sans-serif;margin-top:3px}.sub{margin-top:6px}
+.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#menu .tres .g{font-size:14px;padding:6px 4px}
+#chefes{display:grid;gap:10px}.chefe{border:3px solid var(--t);border-radius:14px;padding:12px;background:#fff;display:grid;gap:8px}
+.chefe h3{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:400;font-size:20px;line-height:1.1}.chefe .tit{font-weight:700;color:#6b3fd1}.chefe p{font-size:14px}
+.chefe .pr{font-weight:700}.chefe.feito{background:#e9ffe9}.chefe.trava{opacity:.55}#menu .chefe button{min-height:48px;font-size:16px}
+#menu section[data-t=torneio]{max-height:100%;overflow-y:auto}

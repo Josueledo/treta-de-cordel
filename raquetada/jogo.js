@@ -1,10 +1,10 @@
 // Turnos, comandos, telas e sincronização online.
-import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS, RAQUETES, raq, janelaPerf, janelaMega } from './fisica.js?v=8';
-import { criarCena, CORES } from './cena.js?v=8';
-import { som, ligarSom, silenciar } from './som.js?v=8';
-import { abrirSala } from './rede.js?v=8';
+import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS, RAQUETES, raq, janelaPerf, janelaMega } from './fisica.js?v=9';
+import { criarCena, CORES } from './cena.js?v=9';
+import { som, ligarSom, silenciar } from './som.js?v=9';
+import { abrirSala } from './rede.js?v=9';
 
-const VERSAO = 8, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
+const VERSAO = 9, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
 const $ = id => document.getElementById(id), cena = criarCena($('tela'));
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('raquetada:' + k); localStorage.setItem('raquetada:' + k, v); } catch { return null; } };
 const toque = () => matchMedia('(pointer:coarse)').matches;
@@ -17,12 +17,14 @@ let sala = null, rtt = .08, querRev = [false, false], guia = false, ultimo = per
 const ent = [0, 1].map(() => ({ mx: 0, my: 0, g: null })), cabeca = [{}, {}], alvoRem = { x: 0, y: YB };
 
 function partida(alvo = 11, primeiro = 0, melhor = 1) {
-  J = { medidor: [0, 0], chamas: false, melhor, jogos: [0, 0], game: 1, fimGame: false, fimPartida: false, congela: 0, smash: null, p: [pessoa(0), pessoa(1)], placar: [0, 0], pulo: [0, 0], alvo, primeiro, sacador: primeiro, fase: 'saque', rali: 0, n: 0, tr: null, tb: 0, taxa: 1, b: null, off: null, naMao: null, lanca: null, guia: null, agora: 0, espera: 0, cor: 'curta' };
+  J = { medidor: [0, 0], turbo: [0, 0], itens: [], extra: 0, vento: 0, chamas: false, melhor, jogos: [0, 0], game: 1, fimGame: false, fimPartida: false, congela: 0, smash: null, p: [pessoa(0), pessoa(1)], placar: [0, 0], pulo: [0, 0], alvo, primeiro, sacador: primeiro, fase: 'saque', rali: 0, n: 0, tr: null, tb: 0, taxa: 1, b: null, off: null, naMao: null, lanca: null, guia: null, agora: 0, espera: 0, cor: 'curta' };
   cena.limpar(); novoSaque();
 }
 function novoSaque() {
   const [a, b] = J.placar; J.sacador = sacadorDe(a + b, a, b, J.alvo, J.primeiro);
-  J.fase = 'saque'; J.tr = null; J.lanca = null; J.rali = 0; J.chamas = false;
+  J.fase = 'saque'; J.tr = null; J.lanca = null; J.rali = 0; J.chamas = false; J.extra = 0; J.turbo = [0, 0]; J.some = false;
+  J.itens = modo === 'demo' ? [] : itensDoPonto();
+  if (chefe?.poder === 'vento') { J.vento = (Math.random() < .5 ? -1 : 1) * (1.4 + Math.random() * .9); nivel[1].vento = J.vento; } else J.vento = 0;
   rec = modo === 'demo' ? null : { q: [], ev: [], pos: 0, nota: 0 }; J.espera = 0; J.off = null; cena.semTrilha();
   cabeca[0] = { s: .6 + Math.random() * .6 }; cabeca[1] = { s: .6 + Math.random() * .6 };
   J.p.forEach(p => { p.carga = null; p.recupera = 0; p.mergulho = 0; });
@@ -43,7 +45,7 @@ function soltou(l, g, mx, my) {
     const dt = J.lanca.t - LANCE.ideal, b = J.b;
     if (Math.abs(dt) > LANCE.folga) { J.lanca = null; jogada({ t: 'solta' }); return dizer(l, dt < 0 ? 'Cedo' : 'Tarde', '#fff'); }
     const pow = 1 - Math.max(0, Math.abs(dt) - .02) / LANCE.folga * .9;
-    return bater(l, { lado: l, saque: true, g, pow, ax: mx, ay, dt: 0, x: b.x, y: b.y, z: b.z, inc: 0, est: 0, rs: 1, rali: 0, rq: rqs[l] }, Math.abs(dt) < .05);
+    return bater(l, { lado: l, saque: true, g, pow, ax: mx, ay, dt: 0, x: b.x, y: b.y, z: b.z, inc: 0, est: 0, rs: 1, rali: 0, rq: rqs[l], vento: J.vento }, Math.abs(dt) < .05);
   }
   if (J.fase !== 'jogo' || p.recupera > 0) return;
   const ar = s => { p.recupera = .22; cena.golpe(l, { x: p.x + p.mao * .4, y: p.y - sinal(l) * .3, z: .3, g }); ouvir('ar'); if (s) dizer(l, s, '#fff'); };
@@ -57,7 +59,7 @@ function soltou(l, g, mx, my) {
   const b = posicao(tr, J.tb), est = lim((c.dist - ALCANCE.bom * al) / ((ALCANCE.max - ALCANCE.bom) * al), 0, 1);
   p.mao = Math.sign(b.x - p.x) || 1;
   if (est > 0) { p.mergulho = .36; p.mdir = p.mao; p.recupera = .3; p.vx = p.mao * 2.4; } else p.recupera = .1;
-  bater(l, { lado: l, g, pow: Math.max(.08, forca(carga.t)), ax: mx, ay, dt, x: b.x, y: b.y, z: b.z, inc: tr.efeito, est, rs: p.mao, rali: J.rali + 1, rq: rqs[l], esp: J.medidor[l] >= 100 && g === 'drive' }, Math.abs(dt) <= janelaPerf(rqs[l]));
+  bater(l, { lado: l, g, pow: Math.max(.08, forca(carga.t)), ax: mx, ay, dt, x: b.x, y: b.y, z: b.z, inc: tr.efeito, est, rs: p.mao, rali: J.rali + 1, rq: rqs[l], esp: J.medidor[l] >= 100 && g === 'drive', turbo: J.turbo[l] > 0, vento: J.vento }, Math.abs(dt) <= janelaPerf(rqs[l]));
 }
 function bater(l, e, limpo) {
   aplicar(e, false);
@@ -79,8 +81,10 @@ function aplicar(e, remoto) {
   if (rec) { rec.ev.push({ f: rec.q.length, tipo: 'golpe', l: e.lado, x: e.x, y: e.y, z: e.z, g: e.g, nome: tr.nome }); rec.nota += tr.nome === 'mega' ? 6 : tr.nome === 'fogo' ? 5 : tr.nome === 'smash' ? 2 : 0; }
   // medidor de fogo: cada golpe enche, o perfeito enche o dobro; a bola de fogo gasta tudo
   if (!e.saque) {
-    const antes2 = J.medidor[e.lado]; J.medidor[e.lado] = tr.nome === 'fogo' ? 0 : Math.min(100, antes2 + (limpo ? 14 : 7));
+    const antes2 = J.medidor[e.lado]; J.medidor[e.lado] = tr.nome === 'fogo' ? 0 : Math.min(100, antes2 + (limpo ? 14 : 7) * (chefe?.poder === 'lenda' && e.lado === 1 ? 2 : 1));
+    if (e.turbo) J.turbo[e.lado] = Math.max(0, J.turbo[e.lado] - 1);
     if (antes2 < 100 && J.medidor[e.lado] >= 100 && modo !== 'demo') { dizer(e.lado, 'Fogo pronto!', '#ff9a1f', { tam: .2 }); ouvir('pronto'); }
+    if (J.rali === 12 && Math.random() < .6) falar(ctl.indexOf('bot'), sorteia(FALAS.rali));
     if (J.rali === 10 && modo !== 'demo') { J.chamas = true; cena.texto('EM CHAMAS! PONTO VALE 2', { ambos: true, tam: .26, d: 1.3, cor: '#ff9a1f' }); ouvir('pronto'); } else if (J.rali >= 10) J.chamas = true;
     if (eu() === e.lado) { if (tr.nome === 'mega') missao('mega', 1); if (tr.nome === 'fogo') missao('fogo', 1); if (limpo) missao('perfeito', 1); }
   }
@@ -93,7 +97,7 @@ function aplicar(e, remoto) {
 }
 function ponto(v, motivo, avisa = true) {
   if (J.fase !== 'jogo') return;
-  const vale = J.chamas ? 2 : 1, ultimo = J.tr;
+  const vale = (J.chamas ? 2 : 1) + (J.extra || 0), ultimo = J.tr;
   J.placar[v] += vale; J.pulo[v] = 1; J.fase = 'pos'; J.espera = 1.35; J.p.forEach(p => p.carga = null);
   const fimGame = venceu(...J.placar, J.alvo), ace = motivo === 'ponto' && J.rali === 0;
   if (fimGame) { J.jogos[v]++; J.fimGame = true; J.fimPartida = J.jogos[v] >= Math.ceil(J.melhor / 2); }
@@ -101,6 +105,7 @@ function ponto(v, motivo, avisa = true) {
   cena.emocao(v, acabou);
   if (vale > 1 && modo !== 'demo') setTimeout(() => cena.texto('+2', { ambos: true, tam: .6, d: .9, cor: '#ff9a1f' }), 650);
   if (eu() >= 0) { missao('rali', J.rali, true); if (v === eu()) { missao('pontos', vale); if (ace) missao('ace', 1); if (vale > 1) missao('chamas', 1); if (motivo === 'ponto' && ultimo?.lado === v && ultimo.g !== 'drive') missao(ultimo.g, 1); } }
+  reacoes(v, motivo);
   if (rec) { rec.ev.push({ f: rec.q.length, tipo: 'ponto', v }); rec.vence = v; rec.rali = J.rali; rec.nota += J.rali + (vale > 1 ? 3 : 0); if (!J.destaque || rec.nota >= J.destaque.nota) J.destaque = rec; }
   if (modo !== 'demo' && frases[v]) setTimeout(() => cena.texto(frases[v], { lado: v, x: J.p[v].x, y: J.p[v].y, cor: '#fff', d: 1.4, tam: .2 }), 380); cena.piscar(v ? '#ff3b1f' : '#ffe14d', J.rali > 7 || acabou ? .9 : .55);
   if (modo !== 'demo') cena.texto({ rede: 'Na rede!', fora: 'Fora!', ponto: ace ? 'Ace!' : 'Ponto!' }[motivo], { ambos: true, tam: .5, d: 1, cor: v ? '#ff5a43' : '#ffe14d' });
@@ -113,7 +118,7 @@ function ponto(v, motivo, avisa = true) {
 
 // ---------- computador ----------
 function bot(l, dt) {
-  const p = J.p[l], e = ent[l], nv = nivel[l], m = cabeca[l]; e.mx = e.my = 0;
+  const p = J.p[l], e = ent[l], nv = nivelEf(l), m = cabeca[l]; e.mx = e.my = 0;
   const ir = (x, y, k = 1) => { const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); if (d > .03) { const f = Math.min(1, d * 6) * nv.vel * k; e.mx = dx / d * f; e.my = dy / d * f; } };
   if (J.fase === 'saque' && J.sacador === l) {
     m.s -= dt; if (m.s > 0) return ir(0, sinal(l) * YB);
@@ -164,9 +169,10 @@ function passo(real) {
     J.b = h;
   } else if (J.tr) {
     const tr = J.tr, r = 1 - tr.lado, antes = J.tb; J.tb += dt * J.taxa;
+    J.some = chefe?.poder === 'fantasma' && tr.lado === 1 && J.fase === 'jogo' && !!tr.quiques.length && J.tb > tr.quiques.at(-1).t * .3 && J.tb < tr.quiques.at(-1).t * .92;
     J.b = posicao(tr, J.tb); J.giro = (J.giro || 0) + tr.efeito * dt * 38 * (tr.lado ? -1 : 1);
     if (J.off) { J.off.k *= Math.exp(-real * 14); for (const k of 'xyz') J.b[k] += J.off[k] * J.off.k; if (J.off.k < .02) J.off = null; }
-    for (const q of tr.quiques) if (antes < q.t && J.tb >= q.t) { ouvir('quique'); cena.quique(q); if (tr.nome === 'mega') { cena.impacto(q); ouvir('smash'); } }
+    for (const q of tr.quiques) if (antes < q.t && J.tb >= q.t) { pegaItem(q, tr.lado); ouvir('quique'); cena.quique(q); if (tr.nome === 'mega') { cena.impacto(q); ouvir('smash'); } }
     if (J.fase === 'jogo') {
       const c = contato(tr, J.p[r].x, J.p[r].y);
       J.smash = tr.balao && humano(r) && c && J.tb < c.t + .05 ? contato(tr, 0, Math.abs(J.p[r].y)) : null; J.smashDe = r;
@@ -192,7 +198,9 @@ function terminar() {
   $('fim-p').textContent = par(J.melhor > 1 ? J.jogos : J.placar);
   $('fim-s').textContent = J.melhor > 1 ? `Games ganhos · melhor de ${J.melhor} · último game ${par(J.placar)}` : '';
   if (so) { missao('vitoria', v === eu ? 1 : 0); if (modo === 'online') missao('online', 1); }
-  if (so) { const ganho = modo === 'online' ? (v === eu ? 40 : 15) : v === eu ? [15, 30, 60][Object.values(NIVEIS).indexOf(nivel[1])] || 15 : 5; if (ganho) { moedas += ganho; guarda('moedas', moedas); $('fim-s').textContent += (J.melhor > 1 ? ' · ' : '') + `+${ganho} moedas`; } } $('revanche').disabled = false; querRev = [false, false];
+  $('proximo').hidden = true;
+  if (chefe) { falar(1, v === 1 ? chefe.falas.vence : chefe.falas.perdeu, 3); humor(1, v === 1 ? 'confiante' : 'bravo'); if (v === eu) { missao('chefe', 1); const i = CHEFES.indexOf(chefe); if (i + 1 > progresso()) guarda('torneio', i + 1); if (CHEFES[i + 1]) { $('proximo').hidden = false; $('proximo').textContent = `Próximo: ${CHEFES[i + 1].nome}`; } $('fim-t').textContent = `Você venceu ${chefe.nome}!`; } }
+  if (so) { const ganho = modo === 'online' ? (v === eu ? 40 : 15) : v === eu ? (chefe ? chefe.premio : [15, 30, 60][nivelTreino] || 15) : 5; if (ganho) { moedas += ganho; guarda('moedas', moedas); $('fim-s').textContent += (J.melhor > 1 ? ' · ' : '') + `+${ganho} moedas`; } } $('revanche').disabled = false; querRev = [false, false];
   $('ver-replay').hidden = !J.destaque; if (J.destaque) tocarReplay(J.destaque, () => tela('fim')); else tela('fim');
 }
 let envio = 0, smashBtn = '', rec = null, replay = null;
@@ -275,13 +283,14 @@ function tela(t) {
   for (const s of m.children) s.hidden = s.dataset.t !== t;
   if (t === 'perfil' || t === 'loja') requestAnimationFrame(pintarPerfil);
   if (t === 'missoes' || t === 'inicio') pintarMissoes();
+  if (t === 'torneio' || t === 'treino') pintarTorneio();
   if (t) { J.p.forEach((p, l) => { if (humano(l)) p.carga = null; }); soltaControles(); } // abrir menu cancela o golpe armado
   $('pausa').hidden = !!t; const ctr = !t && toque() && modo !== 'demo';
   $('ctl0').hidden = !ctr; $('ctl1').hidden = !(ctr && face); document.body.classList.toggle('face', face && !t);
 }
 function aviso(s) { $('aviso').hidden = !s; $('aviso').textContent = s || ''; }
 function comecar(m, c, o = {}) {
-  pararReplay();
+  pararReplay(); if (m !== 'treino') chefe = null; cena.humor(0, ''); cena.humor(1, ''); humores = ['', '']; seguidas = [0, 0];
   perfisDe(m, c, o);
   modo = m; ctl = c; vira = !!o.vira; face = m === 'local' && toque(); parado = false; guia = !!o.guia; soltaTudo2();
   partida(o.alvo || 11, o.primeiro ?? (Math.random() * 2 | 0), o.melhor || 1); tela(''); aviso('');
@@ -300,11 +309,12 @@ for (const g of document.querySelectorAll('.melhor')) for (const b of g.children
 pMelhor();
 $('ir-local').onclick = () => comecar('local', ['humano', 'humano'], { alvo, melhor });
 $('guia').checked = guarda('guia') !== '0'; $('guia').onchange = () => guarda('guia', $('guia').checked ? '1' : '0');
-const treino = nv => { nivel = [nv, nv]; comecar('treino', ['humano', 'bot'], { guia: $('guia').checked, bot: BOTS[Object.values(NIVEIS).indexOf(nv)] }); };
-for (const b of document.querySelectorAll('[data-nv]')) b.onclick = () => treino(NIVEIS[b.dataset.nv]);
+let nivelTreino = 1, chefe = null;
+const treino = i => { chefe = null; nivelTreino = i; const nv = Object.values(NIVEIS)[i]; nivel = [nv, { ...nv }]; comecar('treino', ['humano', 'bot'], { guia: $('guia').checked, bot: BOTS[i] }); };
+for (const b of document.querySelectorAll('[data-nv]')) b.onclick = () => treino(Object.keys(NIVEIS).indexOf(b.dataset.nv));
 $('revanche').onclick = () => {
   if (modo === 'local') return comecar('local', ctl, { alvo, melhor, primeiro: 1 - J.primeiro });
-  if (modo === 'treino') return treino(nivel[1]);
+  if (modo === 'treino') return chefe ? jogarChefe(CHEFES.indexOf(chefe)) : treino(nivelTreino);
   querRev[0] = true; $('revanche').disabled = true; $('fim-s').textContent = 'Esperando o rival aceitar…'; sala?.enviar({ t: 'rev' }); tentaRev();
 };
 
@@ -376,6 +386,91 @@ for (const b of $('quem-loja').children) b.onclick = () => { editando = +b.datas
 $('perfil-form').onsubmit = e => { e.preventDefault(); $('nick').blur(); };
 $('ir-perfil2').addEventListener('click', () => { editando = 1; });
 
+// ---------- itens na mesa (valem em todo modo, até online: a posição sai do placar, igual nos dois aparelhos) ----------
+const ITEM = { fogo: ['Fogo cheio!', '#ff9a1f'], dourado: ['PONTO DOURADO +1', '#ffe14d'], turbo: ['Turbo!', '#22d3ee'] };
+function itensDoPonto() {
+  let h = (J.game * 977 + J.placar[0] * 131 + J.placar[1] * 17 + J.primeiro * 7 + J.jogos[0] * 3 + J.jogos[1] * 5 + 12345) >>> 0;
+  const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
+  const out = [];
+  for (const lado of [0, 1]) { const tem = rnd() < .6, a = rnd(), x = (rnd() - .5) * 1.0, y = sinal(lado) * (.45 + rnd() * .65); if (tem) out.push({ lado, tipo: a < .4 ? 'fogo' : a < .7 ? 'dourado' : 'turbo', x, y }); }
+  return out;
+}
+// quem acerta a bola em cima do item do lado do rival leva o item
+function pegaItem(q, quem) {
+  for (const it of J.itens) {
+    if (it.pego || it.lado === quem || Math.hypot(q.x - it.x, q.y - it.y) > .24) continue;
+    it.pego = true; cena.estalo({ x: it.x, y: it.y, z: 0 }, ITEM[it.tipo][1], 10); ouvir('pronto');
+    if (it.tipo === 'fogo') J.medidor[quem] = 100; else if (it.tipo === 'turbo') J.turbo[quem] = 2; else J.extra++;
+    if (modo !== 'demo') it.tipo === 'dourado' ? cena.texto(ITEM.dourado[0], { ambos: true, tam: .3, d: 1.1, cor: '#ffe14d' }) : dizer(quem, ITEM[it.tipo][0], ITEM[it.tipo][1], { tam: .2 });
+    if (quem === eu()) missao('item', 1);
+  }
+}
+
+// ---------- torneio de chefes, falas e humor dos bots ----------
+const CHEFES = [
+  { nome: 'Zé do Bairro', titulo: 'O primeiro desafio', desc: 'Joga de chinelo e sem poder nenhum. Fala muito.', nv: 'facil', estilo: 'maluco', alvo: 7, premio: 60,
+    look: { cor: '#1fbf5a', cabeca: '#ffffff', raquete: '#1fbf5a', item: 'bone', rq: 'classica', festa: 'danca' },
+    falas: { inicio: 'Vai com calma que eu sou da paz!', vence: 'Volta quando treinar mais!', perdeu: 'Tá bom, tá bom... você é bom.' } },
+  { nome: 'Paredão', titulo: 'Tudo volta', desc: 'Defende tudo com corte pesado e alcance enorme. Paciência.', nv: 'medio', estilo: 'corte', alvo: 7, premio: 90,
+    look: { cor: '#8a8a8a', cabeca: '#17131f', raquete: '#1fbf5a', item: 'nada', rq: 'muralha', festa: 'forca' },
+    falas: { inicio: 'Pode bater. Vai voltar.', vence: 'Eu avisei: tudo volta.', perdeu: 'Rachou o paredão...' } },
+  { nome: 'Ventania', titulo: 'Sopra forte', desc: 'Vento na mesa, muda a cada ponto. Mire contra a seta.', nv: 'medio', estilo: 'maluco', alvo: 7, premio: 110, poder: 'vento',
+    look: { cor: '#22d3ee', cabeca: '#ffffff', raquete: '#22d3ee', item: 'topete', rq: 'giro', festa: 'giro' },
+    falas: { inicio: 'Sente a brisa?', vence: 'Levou pelo vento!', perdeu: 'O vento virou...' } },
+  { nome: 'Fantasma', titulo: 'Bola invisível', desc: 'A bola dele some no meio do caminho. Siga a sombra.', nv: 'medio', estilo: '', alvo: 7, premio: 130, poder: 'fantasma',
+    look: { cor: '#ffffff', cabeca: '#ffffff', raquete: '#8a2be2', item: 'nada', rq: 'espelho', festa: 'provoca' },
+    falas: { inicio: 'Bu! Cadê a bola?', vence: 'Nem viu, né?', perdeu: 'Você me enxergou...' } },
+  { nome: 'Relâmpago', titulo: 'Rápido demais', desc: 'Reage na hora e bate com a Foguete. Não pisque.', nv: 'dificil', estilo: 'ataque', alvo: 7, premio: 160, poder: 'rapido',
+    look: { cor: '#ffe14d', cabeca: '#17131f', raquete: '#ff9a1f', item: 'faixa', rq: 'foguete', festa: 'pulo' },
+    falas: { inicio: 'Tenta me acompanhar!', vence: 'Rápido demais pra você!', perdeu: 'Como você pegou isso?!' } },
+  { nome: 'A Lenda', titulo: 'Chefe final', desc: 'Medidor de fogo enche em dobro. Mega Smash e Bola de Fogo o tempo todo. Melhor de 3.', nv: 'dificil', estilo: 'ataque', alvo: 11, melhor: 3, premio: 400, poder: 'lenda',
+    look: { cor: '#ff3b1f', cabeca: '#17131f', raquete: '#17131f', item: 'coroa', rq: 'martelo', festa: 'provoca' },
+    falas: { inicio: 'Ninguém passa de mim.', vence: 'Lenda é lenda.', perdeu: 'Uma nova lenda nasceu!' } },
+];
+const FALAS = {
+  ganha: ['Fácil demais!', 'Tá dormindo?', 'Essa foi de graça!', 'Aprende aí!', 'Anota essa!'],
+  perde: ['Sorte!', 'Foi sem querer, né?', 'Hmm...', 'Ok, agora é sério.', 'Essa eu deixei.'],
+  pancada: ['Que pancada!', 'Nem vi essa!', 'Ai, minha raquete!'],
+  empate: ['Agora é na raça!', 'Ninguém respira!'], rali: ['Cansou?', 'A noite é longa!'],
+  bravo: ['Agora fiquei bravo!', 'Chega de brincadeira!'], nervoso: ['Calma, calma...', 'Tô tranquilo. Tô sim.'],
+};
+const sorteia = a => a[Math.random() * a.length | 0];
+const progresso = () => Math.min(CHEFES.length, +guarda('torneio') || 0);
+let humores = ['', ''], seguidas = [0, 0];
+function falar(l, s, d = 1.9) { if (ctl[l] === 'bot' && modo === 'treino' && s) cena.fala(l, s, d); }
+function humor(l, h) { if (humores[l] === h) return; humores[l] = h; cena.humor(l, h); if (h === 'bravo' || h === 'nervoso') falar(l, sorteia(FALAS[h])); }
+// o humor mexe no jeito de jogar; no treino livre o bot ainda se ajusta ao placar para a partida ficar apertada
+function nivelEf(l) {
+  const nv = nivel[l]; if (ctl[l] !== 'bot' || modo !== 'treino') return nv;
+  const h = humores[l], m = h === 'bravo' ? 1.35 : h === 'nervoso' ? 1.45 : h === 'confiante' ? .9 : 1;
+  let erro = nv.erro * m, reage = nv.reage, vel = nv.vel, estilo = h === 'bravo' ? 'ataque' : nv.estilo;
+  if (!chefe) { const k = lim((J.placar[1 - l] - J.placar[l]) / 5 + (J.jogos[1 - l] - J.jogos[l]) * .3, -1, 1); erro *= 1 - .32 * k; reage *= 1 - .18 * k; vel *= 1 + .06 * k; }
+  if (chefe?.poder === 'rapido') { reage = .05; vel = 1.15; }
+  return { ...nv, erro, reage, vel, estilo, vento: J.vento };
+}
+function reacoes(v, motivo) {
+  if (modo !== 'treino') return; const b = ctl.indexOf('bot'); if (b < 0) return;
+  seguidas[v]++; seguidas[1 - v] = 0; const d = J.placar[b] - J.placar[1 - b], perto = Math.min(...J.placar) >= J.alvo - 2 && Math.abs(d) <= 1;
+  const golpeForte = ['mega', 'fogo', 'smash'].includes(J.tr?.nome) && J.tr.lado !== b;
+  humor(b, seguidas[1 - b] >= 3 ? 'bravo' : perto ? 'nervoso' : d >= 4 ? 'confiante' : '');
+  if (golpeForte && v !== b) falar(b, sorteia(FALAS.pancada));
+  else if (perto && Math.random() < .5) falar(b, sorteia(FALAS.empate));
+  else if (Math.random() < .42) falar(b, sorteia(v === b ? FALAS.ganha : FALAS.perde));
+}
+function jogarChefe(i) {
+  const c = CHEFES[i]; if (!c || i > progresso()) return; chefe = c;
+  const nv = NIVEIS[c.nv]; nivel = [nv, { ...nv, estilo: c.estilo }];
+  comecar('treino', ['humano', 'bot'], { guia: $('guia').checked, bot: { ...c.look, nome: c.nome, frase: '' }, alvo: c.alvo, melhor: c.melhor || 1 });
+  chefe = c; cena.fala(1, c.falas.inicio, 2.6); humores = ['', ''];
+}
+function pintarTorneio() {
+  const pr = progresso(); $('tor-prog').textContent = `${pr} de ${CHEFES.length} vencidos`;
+  $('chefes').innerHTML = CHEFES.map((c, i) => `<article class="chefe${i < pr ? ' feito' : i > pr ? ' trava' : ''}"><div><h3>${i + 1}. ${c.nome}</h3><p class="tit">${c.titulo}</p><p>${c.desc}</p>
+    <p class="pr">${i < pr ? 'Vencido' : i > pr ? 'Vença o anterior para liberar' : `Prêmio: ${c.premio} moedas`}</p></div><button class="g${i === pr ? '' : ' b'}" data-i="${i}" ${i > pr ? 'disabled' : ''}>${i < pr ? 'Jogar de novo' : i > pr ? 'Bloqueado' : 'Desafiar'}</button></article>`).join('');
+  for (const b of $('chefes').querySelectorAll('button:not([disabled])')) b.onclick = () => jogarChefe(+b.dataset.i);
+}
+$('proximo').onclick = () => jogarChefe(CHEFES.indexOf(chefe) + 1);
+
 // ---------- replay do melhor ponto ----------
 const quadroDe = (J, dt) => ({ dt, b: J.b ? [J.b.x, J.b.y, J.b.z] : null, f: J.fase, c: J.cor, g: J.giro || 0, r: J.rali, s: J.sacador, ch: J.chamas, pl: [...J.placar], m: [...J.medidor],
   p: J.p.map(p => [p.x, p.y, p.vx, p.vy, p.mao, p.mergulho, p.mdir || 0, p.carga?.g || '', p.carga?.f || 0]) });
@@ -411,7 +506,7 @@ const MISSOES = {
   mega: [n => `Acerte ${n} Mega Smash`, [1, 2], 80], fogo: [n => `Solte ${n} Bolas de Fogo`, [2, 3], 60], perfeito: [n => `Faça ${n} golpes perfeitos`, [20, 30], 50],
   rali: [n => `Faça um rali de ${n} trocas`, [12, 16], 60], pontos: [n => `Ganhe ${n} pontos`, [25, 40], 40], ace: [n => `Faça ${n} aces no saque`, [2, 3], 60],
   corte: [n => `Ganhe ${n} pontos com corte`, [3, 5], 60], curta: [n => `Ganhe ${n} pontos com bola curta`, [2, 3], 70], vitoria: [n => `Vença ${n} partidas`, [2, 3], 70],
-  online: [n => `Jogue ${n} partida online`, [1, 2], 50], chamas: [n => `Ganhe ${n} pontos em chamas`, [1, 2], 70],
+  online: [n => `Jogue ${n} partida online`, [1, 2], 50], item: [n => `Pegue ${n} itens na mesa`, [3, 5], 50], chefe: [n => `Vença ${n} chefe do torneio`, [1], 80], chamas: [n => `Ganhe ${n} pontos em chamas`, [1, 2], 70],
 };
 const hoje = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function sorteio(dia) { // mesmas missões para todo mundo no mesmo dia
@@ -486,7 +581,7 @@ function receber(m) {
   else if (m.t === 'solta' && J.fase === 'saque') J.lanca = null;
   else if (m.t === 'golpe' && m.n === J.n + 1 && m.e && GOLPES.includes(m.e.g) && (J.fase === 'saque' ? J.sacador === r : J.fase === 'jogo' && J.tr.lado !== r)) {
     const e = m.e; p.carga = null;
-    aplicar({ lado: r, saque: J.fase === 'saque', g: e.g, pow: num(e.pow, 0, 1), ax: num(e.ax, -1, 1), ay: num(e.ay, -1, 1), dt: num(e.dt, -JANELA.max, JANELA.max), x: num(e.x, -3, 3), y: sinal(r) * Math.max(.3, Math.abs(num(e.y, -3, 3))), z: num(e.z, -.76, 1.5), inc: num(e.inc, -2, 2), esp: !!e.esp, rq: RAQUETES[e.rq] && Object.hasOwn(RAQUETES, e.rq) ? e.rq : 'classica', est: num(e.est, 0, 1), rs: e.rs < 0 ? -1 : 1, rali: num(e.rali, 0, 999) }, true);
+    aplicar({ lado: r, saque: J.fase === 'saque', g: e.g, pow: num(e.pow, 0, 1), ax: num(e.ax, -1, 1), ay: num(e.ay, -1, 1), dt: num(e.dt, -JANELA.max, JANELA.max), x: num(e.x, -3, 3), y: sinal(r) * Math.max(.3, Math.abs(num(e.y, -3, 3))), z: num(e.z, -.76, 1.5), inc: num(e.inc, -2, 2), esp: !!e.esp, turbo: !!e.turbo, rq: RAQUETES[e.rq] && Object.hasOwn(RAQUETES, e.rq) ? e.rq : 'classica', est: num(e.est, 0, 1), rs: e.rs < 0 ? -1 : 1, rali: num(e.rali, 0, 999) }, true);
     if (e.est > 0) { p.mergulho = .36; p.mdir = Math.sign(e.x - p.x); }
   } else if (m.t === 'ponto' && m.n === J.n && J.fase === 'jogo') ponto(m.v ? 1 : 0, ['rede', 'fora', 'ponto'].includes(m.m) ? m.m : 'ponto', false);
   else if (m.t === 'rev') { querRev[1] = true; if (!querRev[0]) $('fim-s').textContent = 'O rival quer revanche!'; tentaRev(); }
@@ -521,5 +616,5 @@ document.fonts?.load('20px "Bowlby One"'); perfisDe('demo'); partida(); tela('in
 // convite por link, também com a página já aberta
 const pelaUrl = () => { const c = location.hash.slice(1).toUpperCase(); if (!daOnline || !/^[A-Z]{4}$/.test(c)) return; history.replaceState(null, '', location.pathname + location.search); if (c !== codigo || !sala) conectar(c, false); };
 addEventListener('hashchange', pelaUrl); pelaUrl();
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { get missoes() { return missoes; }, get replay() { return replay; }, get moedas() { return moedas; }, get rqs() { return rqs; }, cena, vestir, aplicar, golpear, nomes, get sala() { return sala; }, get parado() { return parado; }, get vivo() { return sala?.vivo(); }, get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { get chefe() { return chefe; }, jogarChefe, get humores() { return humores; }, get missoes() { return missoes; }, get replay() { return replay; }, get moedas() { return moedas; }, get rqs() { return rqs; }, cena, vestir, aplicar, golpear, nomes, get sala() { return sala; }, get parado() { return parado; }, get vivo() { return sala?.vivo(); }, get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
 requestAnimationFrame(t => { ultimo = t; quadro(t); });
