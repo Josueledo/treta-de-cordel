@@ -1,10 +1,10 @@
 // Turnos, comandos, telas e sincronização online.
-import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS, RAQUETES, raq, janelaPerf, janelaMega } from './fisica.js?v=7';
-import { criarCena, CORES } from './cena.js?v=7';
-import { som, ligarSom, silenciar } from './som.js?v=7';
-import { abrirSala } from './rede.js?v=7';
+import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS, RAQUETES, raq, janelaPerf, janelaMega } from './fisica.js?v=8';
+import { criarCena, CORES } from './cena.js?v=8';
+import { som, ligarSom, silenciar } from './som.js?v=8';
+import { abrirSala } from './rede.js?v=8';
 
-const VERSAO = 7, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
+const VERSAO = 8, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
 const $ = id => document.getElementById(id), cena = criarCena($('tela'));
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('raquetada:' + k); localStorage.setItem('raquetada:' + k, v); } catch { return null; } };
 const toque = () => matchMedia('(pointer:coarse)').matches;
@@ -17,12 +17,13 @@ let sala = null, rtt = .08, querRev = [false, false], guia = false, ultimo = per
 const ent = [0, 1].map(() => ({ mx: 0, my: 0, g: null })), cabeca = [{}, {}], alvoRem = { x: 0, y: YB };
 
 function partida(alvo = 11, primeiro = 0, melhor = 1) {
-  J = { melhor, jogos: [0, 0], game: 1, fimGame: false, fimPartida: false, congela: 0, smash: null, p: [pessoa(0), pessoa(1)], placar: [0, 0], pulo: [0, 0], alvo, primeiro, sacador: primeiro, fase: 'saque', rali: 0, n: 0, tr: null, tb: 0, taxa: 1, b: null, off: null, naMao: null, lanca: null, guia: null, agora: 0, espera: 0, cor: 'curta' };
+  J = { medidor: [0, 0], chamas: false, melhor, jogos: [0, 0], game: 1, fimGame: false, fimPartida: false, congela: 0, smash: null, p: [pessoa(0), pessoa(1)], placar: [0, 0], pulo: [0, 0], alvo, primeiro, sacador: primeiro, fase: 'saque', rali: 0, n: 0, tr: null, tb: 0, taxa: 1, b: null, off: null, naMao: null, lanca: null, guia: null, agora: 0, espera: 0, cor: 'curta' };
   cena.limpar(); novoSaque();
 }
 function novoSaque() {
   const [a, b] = J.placar; J.sacador = sacadorDe(a + b, a, b, J.alvo, J.primeiro);
-  J.fase = 'saque'; J.tr = null; J.lanca = null; J.rali = 0; J.espera = 0; J.off = null; cena.semTrilha();
+  J.fase = 'saque'; J.tr = null; J.lanca = null; J.rali = 0; J.chamas = false;
+  rec = modo === 'demo' ? null : { q: [], ev: [], pos: 0, nota: 0 }; J.espera = 0; J.off = null; cena.semTrilha();
   cabeca[0] = { s: .6 + Math.random() * .6 }; cabeca[1] = { s: .6 + Math.random() * .6 };
   J.p.forEach(p => { p.carga = null; p.recupera = 0; p.mergulho = 0; });
 }
@@ -56,7 +57,7 @@ function soltou(l, g, mx, my) {
   const b = posicao(tr, J.tb), est = lim((c.dist - ALCANCE.bom * al) / ((ALCANCE.max - ALCANCE.bom) * al), 0, 1);
   p.mao = Math.sign(b.x - p.x) || 1;
   if (est > 0) { p.mergulho = .36; p.mdir = p.mao; p.recupera = .3; p.vx = p.mao * 2.4; } else p.recupera = .1;
-  bater(l, { lado: l, g, pow: Math.max(.08, forca(carga.t)), ax: mx, ay, dt, x: b.x, y: b.y, z: b.z, inc: tr.efeito, est, rs: p.mao, rali: J.rali + 1, rq: rqs[l] }, Math.abs(dt) <= janelaPerf(rqs[l]));
+  bater(l, { lado: l, g, pow: Math.max(.08, forca(carga.t)), ax: mx, ay, dt, x: b.x, y: b.y, z: b.z, inc: tr.efeito, est, rs: p.mao, rali: J.rali + 1, rq: rqs[l], esp: J.medidor[l] >= 100 && g === 'drive' }, Math.abs(dt) <= janelaPerf(rqs[l]));
 }
 function bater(l, e, limpo) {
   aplicar(e, false);
@@ -75,19 +76,32 @@ function aplicar(e, remoto) {
   cabeca[1 - e.lado] = {};
   cena.golpe(e.lado, { x: e.x, y: e.y, z: e.z, g: e.g, nome: tr.nome });
   const limpo = tr.perfeito && !e.saque;
-  if (!['mega', 'balao', 'smash'].includes(tr.nome) && modo !== 'demo') cena.rotulo(e, e.saque ? 'Saque' : tr.g === 'drive' ? (Math.abs(e.ax) > .6 ? 'Topspin com curva' : e.pow > .85 ? 'Topspin forte' : 'Topspin') : tr.g === 'corte' ? (Math.abs(e.ax) > .6 ? 'Corte com curva' : 'Corte') : 'Bola curta', CORES[tr.nome]);
+  if (rec) { rec.ev.push({ f: rec.q.length, tipo: 'golpe', l: e.lado, x: e.x, y: e.y, z: e.z, g: e.g, nome: tr.nome }); rec.nota += tr.nome === 'mega' ? 6 : tr.nome === 'fogo' ? 5 : tr.nome === 'smash' ? 2 : 0; }
+  // medidor de fogo: cada golpe enche, o perfeito enche o dobro; a bola de fogo gasta tudo
+  if (!e.saque) {
+    const antes2 = J.medidor[e.lado]; J.medidor[e.lado] = tr.nome === 'fogo' ? 0 : Math.min(100, antes2 + (limpo ? 14 : 7));
+    if (antes2 < 100 && J.medidor[e.lado] >= 100 && modo !== 'demo') { dizer(e.lado, 'Fogo pronto!', '#ff9a1f', { tam: .2 }); ouvir('pronto'); }
+    if (J.rali === 10 && modo !== 'demo') { J.chamas = true; cena.texto('EM CHAMAS! PONTO VALE 2', { ambos: true, tam: .26, d: 1.3, cor: '#ff9a1f' }); ouvir('pronto'); } else if (J.rali >= 10) J.chamas = true;
+    if (eu() === e.lado) { if (tr.nome === 'mega') missao('mega', 1); if (tr.nome === 'fogo') missao('fogo', 1); if (limpo) missao('perfeito', 1); }
+  }
+  if (!['mega', 'fogo', 'balao', 'smash'].includes(tr.nome) && modo !== 'demo') cena.rotulo(e, e.saque ? 'Saque' : tr.g === 'drive' ? (Math.abs(e.ax) > .6 ? 'Topspin com curva' : e.pow > .85 ? 'Topspin forte' : 'Topspin') : tr.g === 'corte' ? (Math.abs(e.ax) > .6 ? 'Corte com curva' : 'Corte') : 'Bola curta', CORES[tr.nome]);
   if (tr.nome === 'mega') { J.congela = .3; ouvir('mega'); cena.mega(e, e.lado); vibrar([30, 40, 60]); }
+  else if (tr.nome === 'fogo') { J.congela = .22; ouvir('mega'); cena.mega(e, e.lado, 'BOLA DE FOGO!'); vibrar([30, 40, 60]); }
   else if (tr.nome === 'balao') ouvir('bate', .2);
   else if (tr.nome === 'smash') { ouvir('smash'); cena.tremer(1.1); cena.estalo(e, CORES.smash, 12); dizer(e.lado, 'Smash!', '#ff3b1f', { tam: .34 }); }
   else if (limpo) { ouvir('perfeito'); cena.tremer(.5); cena.estalo(e, '#ffe14d'); } else ouvir('bate', e.pow);
 }
 function ponto(v, motivo, avisa = true) {
   if (J.fase !== 'jogo') return;
-  J.placar[v]++; J.pulo[v] = 1; J.fase = 'pos'; J.espera = 1.35; J.p.forEach(p => p.carga = null);
+  const vale = J.chamas ? 2 : 1, ultimo = J.tr;
+  J.placar[v] += vale; J.pulo[v] = 1; J.fase = 'pos'; J.espera = 1.35; J.p.forEach(p => p.carga = null);
   const fimGame = venceu(...J.placar, J.alvo), ace = motivo === 'ponto' && J.rali === 0;
   if (fimGame) { J.jogos[v]++; J.fimGame = true; J.fimPartida = J.jogos[v] >= Math.ceil(J.melhor / 2); }
   const acabou = J.fimPartida;
   cena.emocao(v, acabou);
+  if (vale > 1 && modo !== 'demo') setTimeout(() => cena.texto('+2', { ambos: true, tam: .6, d: .9, cor: '#ff9a1f' }), 650);
+  if (eu() >= 0) { missao('rali', J.rali, true); if (v === eu()) { missao('pontos', vale); if (ace) missao('ace', 1); if (vale > 1) missao('chamas', 1); if (motivo === 'ponto' && ultimo?.lado === v && ultimo.g !== 'drive') missao(ultimo.g, 1); } }
+  if (rec) { rec.ev.push({ f: rec.q.length, tipo: 'ponto', v }); rec.vence = v; rec.rali = J.rali; rec.nota += J.rali + (vale > 1 ? 3 : 0); if (!J.destaque || rec.nota >= J.destaque.nota) J.destaque = rec; }
   if (modo !== 'demo' && frases[v]) setTimeout(() => cena.texto(frases[v], { lado: v, x: J.p[v].x, y: J.p[v].y, cor: '#fff', d: 1.4, tam: .2 }), 380); cena.piscar(v ? '#ff3b1f' : '#ffe14d', J.rali > 7 || acabou ? .9 : .55);
   if (modo !== 'demo') cena.texto({ rede: 'Na rede!', fora: 'Fora!', ponto: ace ? 'Ace!' : 'Ponto!' }[motivo], { ambos: true, tam: .5, d: 1, cor: v ? '#ff5a43' : '#ffe14d' });
   ouvir(motivo === 'rede' ? 'rede' : 'quique'); const so = ctl.filter(c => c === 'humano').length === 1;
@@ -177,13 +191,18 @@ function terminar() {
   $('fim-t').textContent = so ? (v === eu ? 'Você venceu!' : nomes[v] + ' venceu') : nomes[v] + ' venceu!';
   $('fim-p').textContent = par(J.melhor > 1 ? J.jogos : J.placar);
   $('fim-s').textContent = J.melhor > 1 ? `Games ganhos · melhor de ${J.melhor} · último game ${par(J.placar)}` : '';
-  if (so) { const ganho = modo === 'online' ? (v === eu ? 40 : 10) : v === eu ? [10, 25, 50][Object.values(NIVEIS).indexOf(nivel[1])] || 10 : 0; if (ganho) { moedas += ganho; guarda('moedas', moedas); $('fim-s').textContent += (J.melhor > 1 ? ' · ' : '') + `+${ganho} moedas`; } } $('revanche').disabled = false; querRev = [false, false]; tela('fim');
+  if (so) { missao('vitoria', v === eu ? 1 : 0); if (modo === 'online') missao('online', 1); }
+  if (so) { const ganho = modo === 'online' ? (v === eu ? 40 : 15) : v === eu ? [15, 30, 60][Object.values(NIVEIS).indexOf(nivel[1])] || 15 : 5; if (ganho) { moedas += ganho; guarda('moedas', moedas); $('fim-s').textContent += (J.melhor > 1 ? ' · ' : '') + `+${ganho} moedas`; } } $('revanche').disabled = false; querRev = [false, false];
+  $('ver-replay').hidden = !J.destaque; if (J.destaque) tocarReplay(J.destaque, () => tela('fim')); else tela('fim');
 }
-let envio = 0, smashBtn = '';
+let envio = 0, smashBtn = '', rec = null, replay = null;
 function quadro(t) {
   const real = Math.min(.05, (t - ultimo) / 1000); ultimo = t;
+  if (replay) { passoReplay(real); requestAnimationFrame(quadro); return; }
   if (!parado) { const n = Math.ceil(real / .009); for (let i = 0; i < n; i++) passo(real / n); }
   if (sala && emJogo && (envio += real) > .045) { envio = 0; const l = dono ? 0 : 1, p = J.p[l]; sala.enviar({ t: 'p', x: +p.x.toFixed(3), y: +p.y.toFixed(3), g: p.carga?.g || 0 }); }
+  if (rec && !parado && J.fase !== 'fim' && (J.fase !== 'pos' || (rec.pos += real) < 1) && rec.q.length < 2400) rec.q.push(quadroDe(J, real));
+  for (const i of [0, 1]) { const l = quem(i), b = $('ctl' + i).querySelector('.bater'), f = humano(l) && J.medidor[l] >= 100; if (b.classList.contains('fogo') !== f) b.classList.toggle('fogo', f); }
   const sm = J.smash && J.fase === 'jogo' ? (modo === 'local' ? J.smashDe : 0) : -1;
   const est = sm < 0 ? '' : sm + (J.smashJa ? 'j' : '');
   if (est !== smashBtn) { smashBtn = est; for (const i of [0, 1]) { const b = $('ctl' + i).querySelector('.bater'); b.classList.toggle('smash', i === sm); b.classList.toggle('ja', i === sm && J.smashJa); } }
@@ -255,18 +274,20 @@ function tela(t) {
   const m = $('menu'); m.hidden = !t; m.dataset.t = t || ''; m.scrollTop = 0;
   for (const s of m.children) s.hidden = s.dataset.t !== t;
   if (t === 'perfil' || t === 'loja') requestAnimationFrame(pintarPerfil);
+  if (t === 'missoes' || t === 'inicio') pintarMissoes();
   if (t) { J.p.forEach((p, l) => { if (humano(l)) p.carga = null; }); soltaControles(); } // abrir menu cancela o golpe armado
   $('pausa').hidden = !!t; const ctr = !t && toque() && modo !== 'demo';
   $('ctl0').hidden = !ctr; $('ctl1').hidden = !(ctr && face); document.body.classList.toggle('face', face && !t);
 }
 function aviso(s) { $('aviso').hidden = !s; $('aviso').textContent = s || ''; }
 function comecar(m, c, o = {}) {
+  pararReplay();
   perfisDe(m, c, o);
   modo = m; ctl = c; vira = !!o.vira; face = m === 'local' && toque(); parado = false; guia = !!o.guia; soltaTudo2();
   partida(o.alvo || 11, o.primeiro ?? (Math.random() * 2 | 0), o.melhor || 1); tela(''); aviso('');
 }
 const soltaTudo2 = () => { apert.clear(); ent.forEach(e => { e.mx = e.my = 0; }); };
-function inicio() { perfisDe('demo'); sala?.fechar(); sala = null; modo = 'demo'; ctl = ['bot', 'bot']; nivel = [NIVEIS.medio, NIVEIS.medio]; vira = face = parado = guia = false; aviso(''); partida(); tela('inicio'); }
+function inicio() { pararReplay(); perfisDe('demo'); sala?.fechar(); sala = null; modo = 'demo'; ctl = ['bot', 'bot']; nivel = [NIVEIS.medio, NIVEIS.medio]; vira = face = parado = guia = false; aviso(''); partida(); tela('inicio'); }
 function pausar() { if (modo === 'demo' || J.fase === 'fim' || !$('menu').hidden) return; soltaTudo(); parado = modo !== 'online'; tela('pausa'); }
 for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => { som('toque'); tela(b.dataset.vai); };
 $('pausa').onclick = pausar; $('voltar').onclick = () => { parado = false; tela(''); }; $('sair').onclick = $('sair2').onclick = () => { sala?.enviar({ t: 'sair' }); inicio(); };
@@ -292,7 +313,7 @@ const PALETA = ['#ffe14d', '#ff3b1f', '#1238e8', '#1fbf5a', '#ff7ac6', '#ff9a1f'
 const ITENS = [['faixa', 'Faixa'], ['bone', 'Boné'], ['topete', 'Topete'], ['coroa', 'Coroa'], ['nada', 'Nada']];
 const FESTAS = [['pulo', 'Pulo'], ['danca', 'Dancinha'], ['giro', 'Raquete no ar'], ['joelho', 'Joelhada'], ['forca', 'Bíceps'], ['provoca', 'Provocar']];
 const GRUPOS = [['cor', 'Cor da faixa ou do item', PALETA], ['cabeca', 'Cabeça', PALETA], ['raquete', 'Cor da raquete', PALETA.slice(0, 9)], ['item', 'Na cabeça', ITENS], ['festa', 'Comemoração do ponto', FESTAS]];
-const TESTE = true; // tudo liberado para testar; com false, vale o preço em moedas
+const TESTE = false; // true libera tudo sem moedas
 const PADRAO = [{ nome: 'Jogador 1', cor: '#ffe14d', cabeca: '#17131f', raquete: '#ff3b1f', item: 'faixa', rq: 'classica', festa: 'pulo', frase: '' }, { nome: 'Jogador 2', cor: '#ff3b1f', cabeca: '#ffffff', raquete: '#ff3b1f', item: 'faixa', rq: 'classica', festa: 'danca', frase: '' }];
 const BOTS = [{ nome: 'Aprendiz', cor: '#1fbf5a', cabeca: '#ffffff', raquete: '#1fbf5a', item: 'bone', rq: 'muralha', festa: 'pulo', frase: '' }, { nome: 'Federado', cor: '#1238e8', cabeca: '#ffffff', raquete: '#1238e8', item: 'faixa', rq: 'giro', festa: 'forca', frase: '' }, { nome: 'Lenda', cor: '#ff3b1f', cabeca: '#17131f', raquete: '#17131f', item: 'coroa', rq: 'martelo', festa: 'provoca', frase: 'Fácil demais' }];
 function limpaPerfil(o, base = PADRAO[1]) {
@@ -355,6 +376,82 @@ for (const b of $('quem-loja').children) b.onclick = () => { editando = +b.datas
 $('perfil-form').onsubmit = e => { e.preventDefault(); $('nick').blur(); };
 $('ir-perfil2').addEventListener('click', () => { editando = 1; });
 
+// ---------- replay do melhor ponto ----------
+const quadroDe = (J, dt) => ({ dt, b: J.b ? [J.b.x, J.b.y, J.b.z] : null, f: J.fase, c: J.cor, g: J.giro || 0, r: J.rali, s: J.sacador, ch: J.chamas, pl: [...J.placar], m: [...J.medidor],
+  p: J.p.map(p => [p.x, p.y, p.vx, p.vy, p.mao, p.mergulho, p.mdir || 0, p.carga?.g || '', p.carga?.f || 0]) });
+function tocarReplay(r, depois) {
+  pararReplay(); if (!r?.q.length) return depois?.();
+  cena.limpar(); replay = { r, i: 0, ev: 0, fim: 0, depois, J: { p: [pessoa(0), pessoa(1)], placar: [0, 0], pulo: [0, 0], jogos: J.jogos, melhor: J.melhor, medidor: [0, 0], agora: 0, smash: null, guia: null, lanca: null } };
+  $('menu').hidden = true; $('pausa').hidden = $('ctl0').hidden = $('ctl1').hidden = true; $('replay').hidden = false;
+  $('rp-info').textContent = `${nomes[r.vence] || 'Ponto'} · ${r.rali} ${r.rali === 1 ? 'troca' : 'trocas'}`;
+}
+function pararReplay() { if (!replay) return; replay = null; $('replay').hidden = true; cena.limpar(); }
+function fimReplay() { const d = replay?.depois; pararReplay(); d?.(); }
+function passoReplay(real) {
+  const R = replay, q = R.r.q, ult = R.r.ev.filter(e => e.tipo === 'golpe').at(-1)?.f ?? 0;
+  // velocidade normal no começo; câmera lenta no golpe final
+  const lento = R.i >= ult - 6, vel = lento ? .42 : 1, dt = real * vel; R.i += dt / (q[Math.min(q.length - 1, R.i | 0)].dt || 1 / 60);
+  while (R.ev < R.r.ev.length && R.r.ev[R.ev].f <= R.i) {
+    const e = R.r.ev[R.ev++];
+    if (e.tipo === 'golpe') { cena.golpe(e.l, e); if (e.nome === 'mega') cena.mega(e, e.l); else if (e.nome === 'fogo') cena.mega(e, e.l, 'BOLA DE FOGO!'); som(e.nome === 'mega' || e.nome === 'fogo' ? 'mega' : 'bate', .6); }
+    else if (e.tipo === 'ponto') { cena.emocao(e.v, false); som('ponto'); }
+  }
+  const f = q[Math.min(q.length - 1, R.i | 0)], J2 = R.J; J2.agora += dt;
+  if (f.b) { if (!J2.b || Math.hypot(f.b[0] - J2.b.x, f.b[1] - J2.b.y) > .3 && f.f === 'jogo' && J2.fase === 'jogo') {} J2.b = { x: f.b[0], y: f.b[1], z: f.b[2] }; }
+  Object.assign(J2, { fase: f.f, cor: f.c, giro: f.g, rali: f.r, sacador: f.s, chamas: f.ch, placar: f.pl, medidor: f.m, naMao: f.f === 'saque' ? J2.b : null });
+  f.p.forEach((a, l) => Object.assign(J2.p[l], { x: a[0], y: a[1], vx: a[2], vy: a[3], mao: a[4], mergulho: a[5], mdir: a[6], carga: a[7] ? { g: a[7], f: a[8], t: a[8] * CARGA } : null, oculto: false }));
+  cena.desenhar(J2, dt, { vira, face, topo: 8, base: 8 });
+  if (R.i >= q.length - 1 && (R.fim += real) > 1.1) fimReplay();
+}
+$('rp-pular').onclick = fimReplay;
+$('ver-replay').onclick = () => { if (J.destaque) tocarReplay(J.destaque, () => tela('fim')); };
+
+// ---------- missões do dia ----------
+const MISSOES = {
+  mega: [n => `Acerte ${n} Mega Smash`, [1, 2], 80], fogo: [n => `Solte ${n} Bolas de Fogo`, [2, 3], 60], perfeito: [n => `Faça ${n} golpes perfeitos`, [20, 30], 50],
+  rali: [n => `Faça um rali de ${n} trocas`, [12, 16], 60], pontos: [n => `Ganhe ${n} pontos`, [25, 40], 40], ace: [n => `Faça ${n} aces no saque`, [2, 3], 60],
+  corte: [n => `Ganhe ${n} pontos com corte`, [3, 5], 60], curta: [n => `Ganhe ${n} pontos com bola curta`, [2, 3], 70], vitoria: [n => `Vença ${n} partidas`, [2, 3], 70],
+  online: [n => `Jogue ${n} partida online`, [1, 2], 50], chamas: [n => `Ganhe ${n} pontos em chamas`, [1, 2], 70],
+};
+const hoje = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function sorteio(dia) { // mesmas missões para todo mundo no mesmo dia
+  let h = 2166136261; for (const ch of dia) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => ((h = Math.imul(h ^ h >>> 15, 2246822507) ^ Math.imul(h ^ h >>> 13, 3266489909)) >>> 0) / 4294967296;
+  const ks = Object.keys(MISSOES).sort(() => rnd() - .5).slice(0, 3);
+  return ks.map(k => ({ k, meta: MISSOES[k][1][rnd() * MISSOES[k][1].length | 0], prog: 0, pego: false }));
+}
+function lerMissoes() { let m = null; try { m = JSON.parse(guarda('missoes')); } catch {} if (!m || m.dia !== hoje() || !Array.isArray(m.itens)) m = { dia: hoje(), itens: sorteio(hoje()) }; return m; }
+let missoes = lerMissoes();
+const eu = () => modo === 'treino' || modo === 'online' ? ctl.indexOf('humano') : -1;
+function missao(k, v, maximo) {
+  if (eu() < 0 || !v) return; if (missoes.dia !== hoje()) missoes = lerMissoes();
+  const m = missoes.itens.find(i => i.k === k); if (!m || m.prog >= m.meta) return;
+  m.prog = Math.min(m.meta, maximo ? Math.max(m.prog, v) : m.prog + v); guarda('missoes', JSON.stringify(missoes));
+  if (m.prog >= m.meta) { aviso2(`Missão completa: ${MISSOES[k][0](m.meta)}`); som('fim'); }
+  pintarMissoes();
+}
+function pintarMissoes() {
+  if (missoes.dia !== hoje()) missoes = lerMissoes();
+  const prontas = missoes.itens.filter(m => m.prog >= m.meta && !m.pego).length;
+  $('m-badge').textContent = prontas ? ` (${prontas} pronta${prontas > 1 ? 's' : ''})` : '';
+  $('moedas-home').textContent = moedas;
+  let seq = {}; try { seq = JSON.parse(guarda('sequencia')) || {}; } catch {}
+  $('seq').textContent = seq.n ? `Sequência: ${seq.n} ${seq.n > 1 ? 'dias' : 'dia'} seguidos. Pegue uma missão por dia para manter.` : 'Pegue uma missão por dia para começar uma sequência e ganhar bônus.';
+  $('lista-missoes').innerHTML = missoes.itens.map((m, i) => `<article class="ms${m.pego ? ' pego' : ''}"><p>${MISSOES[m.k][0](m.meta)}</p><div class="barra"><i style="width:${Math.round(m.prog / m.meta * 100)}%"></i></div><p class="pq">${Math.min(m.prog, m.meta)} de ${m.meta}</p><button class="g${m.prog >= m.meta && !m.pego ? '' : ' b'}" data-i="${i}" ${m.prog < m.meta || m.pego ? 'disabled' : ''}>${m.pego ? 'Pega' : `Pegar ${MISSOES[m.k][2]} moedas`}</button></article>`).join('');
+  for (const b of $('lista-missoes').querySelectorAll('button:not([disabled])')) b.onclick = () => {
+    const m = missoes.itens[+b.dataset.i]; if (m.pego || m.prog < m.meta) return;
+    let seq = {}; try { seq = JSON.parse(guarda('sequencia')) || {}; } catch {}
+    const ontem = hoje(new Date(Date.now() - 864e5)); let bonus = 0;
+    if (seq.dia !== hoje()) { seq = { dia: hoje(), n: seq.dia === ontem ? (seq.n || 0) + 1 : 1 }; bonus = Math.min(10, seq.n) * 10; guarda('sequencia', JSON.stringify(seq)); }
+    m.pego = true; moedas += MISSOES[m.k][2] + bonus; guarda('moedas', moedas); guarda('missoes', JSON.stringify(missoes)); som('ponto');
+    if (bonus) aviso2(`Bônus de sequência: +${bonus} moedas`); pintarMissoes(); pintarLoja();
+  };
+}
+let tToast; function aviso2(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(tToast); tToast = setTimeout(() => { $('toast').hidden = true; }, 2600); }
+// presente de quem já testava: moedas para comprar e as raquetes equipadas continuam suas
+if (!guarda('presente8')) { moedas += 500; guarda('moedas', moedas); for (const p of perfis) guarda('tem-' + p.rq, '1'); guarda('presente8', '1'); setTimeout(() => aviso2('Presente: 500 moedas para a loja'), 900); }
+pintarMissoes();
+
 // ---------- online ----------
 const daOnline = typeof RTCPeerConnection !== 'undefined' && typeof Peer !== 'undefined' && !window.claude && !/claude/.test(location.hostname);
 $('on-ok').hidden = !daOnline; $('on-nao').hidden = daOnline;
@@ -389,7 +486,7 @@ function receber(m) {
   else if (m.t === 'solta' && J.fase === 'saque') J.lanca = null;
   else if (m.t === 'golpe' && m.n === J.n + 1 && m.e && GOLPES.includes(m.e.g) && (J.fase === 'saque' ? J.sacador === r : J.fase === 'jogo' && J.tr.lado !== r)) {
     const e = m.e; p.carga = null;
-    aplicar({ lado: r, saque: J.fase === 'saque', g: e.g, pow: num(e.pow, 0, 1), ax: num(e.ax, -1, 1), ay: num(e.ay, -1, 1), dt: num(e.dt, -JANELA.max, JANELA.max), x: num(e.x, -3, 3), y: sinal(r) * Math.max(.3, Math.abs(num(e.y, -3, 3))), z: num(e.z, -.76, 1.5), inc: num(e.inc, -2, 2), rq: RAQUETES[e.rq] && Object.hasOwn(RAQUETES, e.rq) ? e.rq : 'classica', est: num(e.est, 0, 1), rs: e.rs < 0 ? -1 : 1, rali: num(e.rali, 0, 999) }, true);
+    aplicar({ lado: r, saque: J.fase === 'saque', g: e.g, pow: num(e.pow, 0, 1), ax: num(e.ax, -1, 1), ay: num(e.ay, -1, 1), dt: num(e.dt, -JANELA.max, JANELA.max), x: num(e.x, -3, 3), y: sinal(r) * Math.max(.3, Math.abs(num(e.y, -3, 3))), z: num(e.z, -.76, 1.5), inc: num(e.inc, -2, 2), esp: !!e.esp, rq: RAQUETES[e.rq] && Object.hasOwn(RAQUETES, e.rq) ? e.rq : 'classica', est: num(e.est, 0, 1), rs: e.rs < 0 ? -1 : 1, rali: num(e.rali, 0, 999) }, true);
     if (e.est > 0) { p.mergulho = .36; p.mdir = Math.sign(e.x - p.x); }
   } else if (m.t === 'ponto' && m.n === J.n && J.fase === 'jogo') ponto(m.v ? 1 : 0, ['rede', 'fora', 'ponto'].includes(m.m) ? m.m : 'ponto', false);
   else if (m.t === 'rev') { querRev[1] = true; if (!querRev[0]) $('fim-s').textContent = 'O rival quer revanche!'; tentaRev(); }
@@ -424,5 +521,5 @@ document.fonts?.load('20px "Bowlby One"'); perfisDe('demo'); partida(); tela('in
 // convite por link, também com a página já aberta
 const pelaUrl = () => { const c = location.hash.slice(1).toUpperCase(); if (!daOnline || !/^[A-Z]{4}$/.test(c)) return; history.replaceState(null, '', location.pathname + location.search); if (c !== codigo || !sala) conectar(c, false); };
 addEventListener('hashchange', pelaUrl); pelaUrl();
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { get rqs() { return rqs; }, cena, vestir, aplicar, golpear, nomes, get sala() { return sala; }, get parado() { return parado; }, get vivo() { return sala?.vivo(); }, get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { get missoes() { return missoes; }, get replay() { return replay; }, get moedas() { return moedas; }, get rqs() { return rqs; }, cena, vestir, aplicar, golpear, nomes, get sala() { return sala; }, get parado() { return parado; }, get vivo() { return sala?.vivo(); }, get J() { return J; }, get ctl() { return ctl; }, set ctl(v) { ctl = v; }, nivel, NIVEIS, get rtt() { return rtt; }, contato, ent };
 requestAnimationFrame(t => { ultimo = t; quadro(t); });

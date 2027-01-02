@@ -73,3 +73,13 @@ ul{padding-left:18px;display:grid;gap:8px;font-size:15px}
 .rq dd i{display:block;height:100%;background:var(--t)}.rq .preco{font-weight:700;margin-bottom:6px}
 #menu .rq button{min-height:46px;width:100%;font-size:15px}#menu .rq button:disabled{background:var(--t);color:#fff;box-shadow:none;transform:none;opacity:1}
 #menu section[data-t=loja]{max-height:100%;overflow-y:auto}
+#toast{position:fixed;z-index:4;left:16px;right:16px;top:calc(64px + var(--at));margin:auto;width:fit-content;max-width:360px;background:#ffe14d;border:3px solid var(--t);border-radius:12px;padding:10px 14px;font-weight:700;text-align:center;box-shadow:0 4px 0 var(--t)}
+#replay{position:fixed;inset:0;z-index:3;pointer-events:none;border-block:solid var(--t);border-width:calc(44px + var(--at)) 0 calc(56px + var(--ab));display:flex;flex-direction:column;justify-content:space-between;align-items:center}
+#replay p{margin-top:calc(-34px - var(--at));color:#fff;font-size:16px}#replay b{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:400;color:#ffe14d;margin-right:6px}
+#replay button{pointer-events:auto;margin-bottom:calc(-46px - var(--ab));min-height:40px;padding:0 18px;border:3px solid #fff;border-radius:10px;background:none;color:#fff;font-weight:700}
+#m-badge{color:#d62828}.versao button{min-height:0!important;font-size:13px;text-decoration:underline}
+#lista-missoes{display:grid;gap:10px}.ms{border:3px solid var(--t);border-radius:14px;padding:12px;background:#fff;display:grid;gap:6px}.ms.pego{opacity:.55}
+.ms p{font-weight:700}.ms .pq{font-size:13px;font-weight:500}.barra{height:12px;border:2px solid var(--t);border-radius:6px;overflow:hidden}.barra i{display:block;height:100%;background:#ff9a1f}
+#menu .ms button{min-height:46px;font-size:15px}#menu .ms button:disabled{opacity:.6;box-shadow:none}
+.gp.bater.fogo{box-shadow:0 5px 0 var(--t),0 0 0 7px #ff9a1f,0 0 0 11px var(--t)}
+.gp.bater.fogo::before{content:"FOGO PRONTO";position:absolute;bottom:-4px;left:50%;transform:translate(-50%,100%);background:#ff9a1f;color:var(--t);border:2px solid var(--t);font-size:11px;padding:3px 6px;border-radius:7px;white-space:nowrap}

@@ -55,6 +55,8 @@ export function golpear(e) {
     T = mix(.76, .36, pow) * (perfeito ? .93 : 1) * pressa / R.vel;
     // bola alta + força máxima + tempo perfeito = mega smash
     if (!e.saque && z > zMega(e.rq) && e.pow >= .95 && q <= janelaMega(e.rq) && e.est < .6) { nome = 'mega'; T *= .38; g *= 2.6; ax = e.ax * 1.5; efeito = 1.6; }
+    // medidor cheio + força máxima = bola de fogo, de qualquer altura, com curva forte
+    else if (!e.saque && e.esp && e.pow >= .9) { nome = 'fogo'; T *= .52; g = Math.max(g * 2, 1.6 / (T * T)); ax = (Math.abs(e.ax) > .2 ? e.ax : (e.rs || 1) * .6) * 1.9; efeito = 1.3; }
     else if (!e.saque && z > .36) { nome = 'smash'; T *= .8; }
     // bola cortada puxa para baixo: só sobe com força
     err = inc < 0 ? inc * 1.0 * (1 - .9 * pow) : inc * .12;
@@ -71,7 +73,7 @@ export function golpear(e) {
     T = Tm * (1 + .45 * (1 - pow)); err = 0;
   } else if (!balao) err += (e.est * .22 + (q > jb ? .18 : 0)) / R.controle;
   // a Espelho devolve parte do giro do rival ao contrário
-  if (R.inverte && !e.saque && !balao && nome !== 'mega') efeito = mix(efeito, -e.inc, .55);
+  if (R.inverte && !e.saque && !balao && nome !== 'mega' && nome !== 'fogo') efeito = mix(efeito, -e.inc, .55);
 
   const s = { t0, x, y, z, vx: (tx - x - ax * T * T / 2) / T, vy: (ty - y) / T, vz: (-z + g * T * T / 2) / T + err, ax, g };
   const tb = cai(s, 0), tn = -y / s.vy, n = em(s, tn);
@@ -87,7 +89,7 @@ export function golpear(e) {
   } else {
     fecha(s, tb); quiques.push({ t: s.t1, x: a.x, y: a.y });
     const vq = s.vz - g * tb;
-    const mega = nome === 'mega';
+    const mega = nome === 'mega' || nome === 'fogo';
     const ky = mega ? 1.25 : balao ? .6 : e.g === 'curta' ? .42 : .74 + .2 * lim(efeito, -1, 1);
     const kz = mega ? .5 : balao ? .92 : e.g === 'curta' ? .62 : efeito > 0 ? .98 : .8;
     const b = { t0: s.t1, x: a.x, y: a.y, z: 0, vx: (s.vx + ax * tb) * (ky + .1), vy: s.vy * ky, vz: Math.max(mega ? .7 : e.g === 'curta' ? 1 : 1.2, -vq * kz), ax: ax * 1.2, g: 5.2 };
