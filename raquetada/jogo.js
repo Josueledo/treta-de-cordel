@@ -1,10 +1,10 @@
 // Turnos, comandos, telas e sincronização online.
-import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS, RAQUETES, raq, janelaPerf, janelaMega } from './fisica.js?v=6';
-import { criarCena, CORES } from './cena.js?v=6';
-import { som, ligarSom, silenciar } from './som.js?v=6';
-import { abrirSala } from './rede.js?v=6';
+import { golpear, posicao, contato, forca, lim, planejar, sacadorDe, venceu, GOLPES, JANELA, ALCANCE, CARGA, RITMO, NIVEIS, RAQUETES, raq, janelaPerf, janelaMega } from './fisica.js?v=7';
+import { criarCena, CORES } from './cena.js?v=7';
+import { som, ligarSom, silenciar } from './som.js?v=7';
+import { abrirSala } from './rede.js?v=7';
 
-const VERSAO = 6, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
+const VERSAO = 7, VMAX = 2.9, LANCE = { v: 2.7, g: 6, ideal: .78, folga: .2, fim: 1.05 };
 const $ = id => document.getElementById(id), cena = criarCena($('tela'));
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('raquetada:' + k); localStorage.setItem('raquetada:' + k, v); } catch { return null; } };
 const toque = () => matchMedia('(pointer:coarse)').matches;
@@ -75,6 +75,7 @@ function aplicar(e, remoto) {
   cabeca[1 - e.lado] = {};
   cena.golpe(e.lado, { x: e.x, y: e.y, z: e.z, g: e.g, nome: tr.nome });
   const limpo = tr.perfeito && !e.saque;
+  if (!['mega', 'balao', 'smash'].includes(tr.nome) && modo !== 'demo') cena.rotulo(e, e.saque ? 'Saque' : tr.g === 'drive' ? (Math.abs(e.ax) > .6 ? 'Topspin com curva' : e.pow > .85 ? 'Topspin forte' : 'Topspin') : tr.g === 'corte' ? (Math.abs(e.ax) > .6 ? 'Corte com curva' : 'Corte') : 'Bola curta', CORES[tr.nome]);
   if (tr.nome === 'mega') { J.congela = .3; ouvir('mega'); cena.mega(e, e.lado); vibrar([30, 40, 60]); }
   else if (tr.nome === 'balao') ouvir('bate', .2);
   else if (tr.nome === 'smash') { ouvir('smash'); cena.tremer(1.1); cena.estalo(e, CORES.smash, 12); dizer(e.lado, 'Smash!', '#ff3b1f', { tam: .34 }); }
@@ -123,7 +124,7 @@ function passo(real) {
   for (const l of [0, 1]) {
     const p = J.p[l], e = ent[l]; J.pulo[l] = Math.max(0, J.pulo[l] - real * 2.2);
     if (ctl[l] === 'bot') bot(l, dt);
-    if (p.carga) { p.carga.t += dt; p.carga.f = forca(p.carga.t); }
+    if (p.carga) { p.carga.t += dt; p.carga.f = forca(p.carga.t); if (humano(l)) p.carga.g = escolher(l, p.carga.f); }
     p.oculto = J.fase === 'saque' && J.sacador === l; p.recupera = Math.max(0, p.recupera - dt); p.mergulho = Math.max(0, p.mergulho - dt);
     if (ctl[l] === 'remoto') {
       const k = Math.min(1, real * 16), x = p.x, y = p.y; p.x += (alvoRem.x - p.x) * k; p.y += (alvoRem.y - p.y) * k;
@@ -149,7 +150,7 @@ function passo(real) {
     J.b = h;
   } else if (J.tr) {
     const tr = J.tr, r = 1 - tr.lado, antes = J.tb; J.tb += dt * J.taxa;
-    J.b = posicao(tr, J.tb);
+    J.b = posicao(tr, J.tb); J.giro = (J.giro || 0) + tr.efeito * dt * 38 * (tr.lado ? -1 : 1);
     if (J.off) { J.off.k *= Math.exp(-real * 14); for (const k of 'xyz') J.b[k] += J.off[k] * J.off.k; if (J.off.k < .02) J.off = null; }
     for (const q of tr.quiques) if (antes < q.t && J.tb >= q.t) { ouvir('quique'); cena.quique(q); if (tr.nome === 'mega') { cena.impacto(q); ouvir('smash'); } }
     if (J.fase === 'jogo') {
@@ -185,7 +186,8 @@ function quadro(t) {
   if (sala && emJogo && (envio += real) > .045) { envio = 0; const l = dono ? 0 : 1, p = J.p[l]; sala.enviar({ t: 'p', x: +p.x.toFixed(3), y: +p.y.toFixed(3), g: p.carga?.g || 0 }); }
   const sm = J.smash && J.fase === 'jogo' ? (modo === 'local' ? J.smashDe : 0) : -1;
   const est = sm < 0 ? '' : sm + (J.smashJa ? 'j' : '');
-  if (est !== smashBtn) { smashBtn = est; for (const i of [0, 1]) { const b = $('ctl' + i).querySelector('[data-g=drive]'); b.classList.toggle('smash', i === sm); b.classList.toggle('ja', i === sm && J.smashJa); } }
+  if (est !== smashBtn) { smashBtn = est; for (const i of [0, 1]) { const b = $('ctl' + i).querySelector('.bater'); b.classList.toggle('smash', i === sm); b.classList.toggle('ja', i === sm && J.smashJa); } }
+  for (const i of [0, 1]) { const l = quem(i), c = J.p[l]?.carga, txt = c && humano(l) ? NOME_GOLPE[c.g] : 'Bater', b = $('ctl' + i).querySelector('.bater'); if (b.dataset.txt !== txt) { b.dataset.txt = txt; b.firstChild.textContent = txt; b.dataset.g = c && humano(l) ? c.g : ''; } }
   const hc = $('ctl0').hidden ? 0 : $('ctl0').offsetHeight, menu = modo === 'demo' && $('menu').dataset.t === 'inicio';
   cena.desenhar(J, parado ? 0 : real, { vira, face, topo: face ? hc : 8, base: menu ? Math.min(390, innerHeight * .48) : hc || 8 });
   requestAnimationFrame(quadro);
@@ -193,35 +195,42 @@ function quadro(t) {
 
 // ---------- comandos ----------
 // O direcional fala a língua da tela; aqui vira direção de quadra.
-const mundo = (l, sx, sy) => { const k = vira ? -1 : 1; ent[l].mx = sx * k; ent[l].my = sy * k; };
-function aperta(l, g) {
+const mundo = (l, sx, sy) => { const k = vira ? -1 : 1, e = ent[l]; if (!(sx || sy) && (e.mx || e.my)) ultDir[l] = { mx: e.mx, my: e.my, t: performance.now() }; e.mx = sx * k; e.my = sy * k; };
+// soltar o analógico e o botão juntos é normal: vale a última direção dos últimos 0,2 s
+const ultDir = [{ mx: 0, my: 0, t: 0 }, { mx: 0, my: 0, t: 0 }];
+const direcao = l => ent[l].mx || ent[l].my || performance.now() - ultDir[l].t > 200 ? ent[l] : ultDir[l];
+// Um botão só: a força vem do tempo segurando e o efeito da direção do analógico na hora de soltar.
+// frente = topspin · trás = corte (defesa) · trás com toque rápido = bola curta · lado = curva
+const NOME_GOLPE = { drive: 'Topspin', corte: 'Corte', curta: 'Bola curta' };
+function escolher(l, pow) { const frente = direcao(l).my * -sinal(l); return frente < -.35 ? (pow < .42 ? 'curta' : 'corte') : 'drive'; }
+function aperta(l) {
   if (parado || !humano(l) || J.p[l].carga) return; const p = J.p[l];
   if (J.fase === 'saque' && J.sacador === l) { if (J.lanca) return; J.lanca = { t: 0 }; jogada({ t: 'lanca' }); }
   else if (J.fase !== 'jogo') return;
-  p.carga = { g, t: 0, f: 0 };
+  p.carga = { g: escolher(l, 0), t: 0, f: 0 };
 }
-const larga = (l, g) => { if (!parado && humano(l) && J.p[l].carga?.g === g) soltou(l, g, ent[l].mx, ent[l].my); };
+const larga = l => { const c = J.p[l].carga, d = direcao(l); if (!parado && humano(l) && c) soltou(l, escolher(l, forca(c.t)), d.mx, d.my); };
 const quem = i => modo === 'local' ? i : Math.max(0, ctl.indexOf('humano'));
 const prender = (el, id) => { try { el.setPointerCapture(id); } catch {} };
 const NOME_G = { drive: 'Drive', corte: 'Efeito', curta: 'Bola curta' }, soltadores = [];
 // O fim do toque é ouvido na janela inteira: o celular às vezes entrega o "soltei" fora do botão,
 // e o analógico ficava preso na última direção.
 for (const i of [0, 1]) {
-  const c = $('ctl' + i); c.innerHTML = `<div class="alav"><i></i><b></b></div>${GOLPES.map(g => `<button class="gp" data-g="${g}">${NOME_G[g]}</button>`).join('')}`;
+  const c = $('ctl' + i); c.innerHTML = `<div class="alav"><i></i><b></b></div><button class="gp bater"><span>Bater</span><small>segure para força</small></button>`;
   const a = c.querySelector('.alav'), [anel, bolinha] = a.children, gira = i === 1; let id = null, ox, oy;
   const poe = (x, y, kx, ky) => { const r = a.getBoundingClientRect(), g = gira ? -1 : 1, mx = (x - r.left - r.width / 2) * g, my = (y - r.top - r.height / 2) * g; anel.style.transform = `translate(${mx}px,${my}px)`; bolinha.style.transform = `translate(${mx + kx * g}px,${my + ky * g}px)`; };
   const soltaAlav = () => { id = null; mundo(quem(i), 0, 0); anel.style.transform = bolinha.style.transform = ''; };
   a.onpointerdown = e => { if (id !== null) soltaAlav(); id = e.pointerId; prender(a, id); ox = e.clientX; oy = e.clientY; poe(ox, oy, 0, 0); };
   addEventListener('pointermove', e => { if (e.pointerId !== id) return; let x = e.clientX - ox, y = e.clientY - oy; const d = Math.hypot(x, y), R = 44; if (d > R) { ox += x - x / d * R; oy += y - y / d * R; x = x / d * R; y = y / d * R; } poe(ox, oy, x, y); const z = d < 6 ? 0 : 1; mundo(quem(i), x / R * z, -y / R * z); });
-  const botoes = [...c.querySelectorAll('.gp')], soltaBotao = b => { if (b.dataset.p === undefined) return; delete b.dataset.p; b.classList.remove('ap'); larga(quem(i), b.dataset.g); };
-  for (const b of botoes) b.onpointerdown = e => { e.preventDefault(); prender(b, e.pointerId); b.dataset.p = e.pointerId; b.classList.add('ap'); aperta(quem(i), b.dataset.g); };
+  const botoes = [...c.querySelectorAll('.gp')], soltaBotao = b => { if (b.dataset.p === undefined) return; delete b.dataset.p; b.classList.remove('ap'); larga(quem(i)); };
+  for (const b of botoes) b.onpointerdown = e => { e.preventDefault(); prender(b, e.pointerId); b.dataset.p = e.pointerId; b.classList.add('ap'); aperta(quem(i)); };
   for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === id) soltaAlav(); for (const b of botoes) if (b.dataset.p == e.pointerId) soltaBotao(b); });
   soltadores.push(() => { if (id !== null) soltaAlav(); botoes.forEach(soltaBotao); });
 }
 const soltaControles = () => soltadores.forEach(f => f());
 // nenhum dedo na tela = nada pode continuar apertado
 for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { if (!e.touches.length) soltaControles(); }, { passive: true });
-const TECLAS = [{ KeyW: 'c', KeyS: 'b', KeyA: 'e', KeyD: 'd', KeyF: 'drive', KeyG: 'corte', KeyH: 'curta' }, { ArrowUp: 'c', ArrowDown: 'b', ArrowLeft: 'e', ArrowRight: 'd', KeyI: 'drive', KeyO: 'corte', KeyP: 'curta' }], apert = new Set();
+const TECLAS = [{ KeyW: 'c', KeyS: 'b', KeyA: 'e', KeyD: 'd', KeyF: 'bater', Space: 'bater' }, { ArrowUp: 'c', ArrowDown: 'b', ArrowLeft: 'e', ArrowRight: 'd', KeyL: 'bater', Enter: 'bater' }], apert = new Set();
 function tecla(e, baixo) {
   if (modo === 'demo' || e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape' && baixo && !e.repeat) return pausar();
@@ -229,7 +238,7 @@ function tecla(e, baixo) {
     const a = m[e.code]; if (!a) return; if ($('menu').hidden) e.preventDefault(); if (e.repeat) return;
     const l = modo === 'local' ? i : ctl.indexOf('humano');
     baixo ? apert.add(e.code) : apert.delete(e.code);
-    if (a.length > 1) return baixo ? aperta(l, a) : larga(l, a);
+    if (a === 'bater') return baixo ? aperta(l) : TECLAS[i][e.code] && ![...apert].some(k => TECLAS[i][k] === 'bater') && larga(l);
     const on = k => TECLAS.some((t, j) => (modo !== 'local' || j === i) && Object.entries(t).some(([c, v]) => v === k && apert.has(c)));
     const x = on('d') - on('e'), y = on('c') - on('b'), d = Math.hypot(x, y) || 1; mundo(l, x / d, y / d);
   });
@@ -407,7 +416,7 @@ $('criar').onclick = () => conectar(Array.from({ length: 4 }, () => 'ABCDEFGHJKL
 $('entrar').onsubmit = e => { e.preventDefault(); const c = $('cod').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) { $('cod').blur(); conectar(c, false); } else $('cod').focus(); };
 $('sala-x').onclick = inicio;
 $('convidar').onclick = async () => {
-  const d = { title: 'Raquetada', text: 'Te desafio na Raquetada! Sala ' + codigo, url: link() };
+  const d = { title: 'Tênis de mesa', text: 'Te desafio no tênis de mesa! Sala ' + codigo, url: link() };
   try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); $('sala-s').textContent = 'Link copiado. Cole na conversa com seu amigo.'; } catch (e) { if (e.name !== 'AbortError') $('sala-s').textContent = 'Passe o código ' + codigo + ' para seu amigo.'; }
 };
 

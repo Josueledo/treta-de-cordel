@@ -1,5 +1,5 @@
 // Desenho: tudo é traço. Recebe o estado do jogo e não muda nenhuma regra.
-import { MESA, mix, lim, raq } from './fisica.js?v=6';
+import { MESA, mix, lim, raq } from './fisica.js?v=7';
 const TINTA = '#17131f', PISO = '#b3a2fb', SOMBRA = '#8f7ce0', NUM = '#a290f0', AMARELO = '#ffe14d', BRANCO = '#fff';
 export const CORES = { mega: '#ff3b1f', balao: '#ffffff', drive: '#ff3b1f', smash: '#ff3b1f', corte: '#1238e8', curta: '#ffffff' };
 const VISUAL = [{ nome: '', cor: '#ffe14d', cabeca: TINTA, raquete: '#ff3b1f', item: 'faixa', rq: 'classica', festa: 'pulo' }, { nome: '', cor: '#ff3b1f', cabeca: BRANCO, raquete: '#ff3b1f', item: 'faixa', rq: 'classica', festa: 'pulo' }];
@@ -164,7 +164,7 @@ export function criarCena(cv) {
     // anel que fecha na bola: quando encosta, é a hora
     c.beginPath(); c.arc(...P, S * (.075 + falta * 1.3), 0, 7); c.lineWidth = (ja ? 9 : 3.5) * S / 110; c.strokeStyle = ja ? AMARELO : BRANCO; c.stroke();
     c.lineWidth = (ja ? 3 : 1.6) * S / 110; c.strokeStyle = TINTA; c.stroke();
-    const txt = ja ? 'SOLTA!' : p.carga?.g === 'drive' && p.carga.f >= .95 ? 'ESPERA O AMARELO' : 'SEGURA O DRIVE';
+    const txt = ja ? 'SOLTA!' : !p.carga ? 'SEGURA O BOTÃO' : p.carga.g !== 'drive' ? 'NÃO PUXE PRA TRÁS' : p.carga.f >= .95 ? 'ESPERA O AMARELO' : 'SEGURANDO...';
     rodado(cx, cy, face ? j.smashDe : 0, () => {
       const f = ja ? Math.min(S * .62, W / 4.2) : Math.min(S * .22, W / (txt.length * .78)); c.rotate(-.06); c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = `${f}px ${FONTE}`; c.lineJoin = 'round'; c.lineWidth = f * .3; c.strokeStyle = TINTA; c.strokeText(txt, 0, 0); c.fillStyle = ja ? AMARELO : BRANCO; c.fillText(txt, 0, 0);
@@ -191,13 +191,15 @@ export function criarCena(cv) {
       c.strokeStyle = camada === 2 ? TINTA : fogo ? (camada === 1 ? '#ff3b1f' : AMARELO) : camada ? TINTA : trilha[i].cor; c.stroke();
     }
     if (j.guia != null) { const r = S * (.085 + Math.abs(j.guia) * 1.1), ok = Math.abs(j.guia) < .045; c.beginPath(); c.arc(...P, r, 0, 7); c.lineWidth = (ok ? 6 : 2.5) * S / 110; c.strokeStyle = ok ? AMARELO : TINTA; c.stroke(); }
-    traco(3.2); c.beginPath(); c.arc(...P, S * .058, 0, 7); c.fillStyle = '#ffb02e'; c.fill(); c.stroke();
+    const rb = S * .058; traco(3.2); c.beginPath(); c.arc(...P, rb, 0, 7); c.fillStyle = '#ffb02e'; c.fill(); c.stroke();
+    if (j.fase === 'jogo') { const g = (j.giro || 0) * (vira ? -1 : 1), y = Math.sin(g) * rb * .8; c.save(); c.beginPath(); c.arc(...P, rb, 0, 7); c.clip(); c.lineWidth = 2.4 * S / 110; c.strokeStyle = TINTA; c.beginPath(); c.ellipse(P[0], P[1] + y, rb, rb * .28 * Math.abs(Math.cos(g)) + .5, 0, 0, 7); c.stroke(); c.restore(); }
   }
   function poeira(x, y) { if (calmo) return; for (let i = 0; i < 2; i++) parts.push({ q: pr(x, y, MESA.chao), v: [(Math.random() - .5) * S, -Math.random() * S * .5], t: 0, d: .25, tipo: 'pó' }); }
   function efeitos(dt) {
     for (let i = parts.length; i--;) {
       const a = parts[i]; a.t += dt; if (a.t > a.d) { parts.splice(i, 1); continue; } if (a.t < 0) continue; const k = a.t / a.d; c.globalAlpha = 1;
       if (a.tipo === 'anel') { c.strokeStyle = a.cor || TINTA; c.lineWidth = 3 * (1 - k) * S / 110; c.beginPath(); c.ellipse(a.q[0], a.q[1], S * (.05 + k * .2), S * (.03 + k * .12), 0, 0, 7); c.stroke(); }
+      else if (a.tipo === 'rotulo') { const f = S * .15, yy = a.q[1] - k * S * .25; c.globalAlpha = Math.min(1, (1 - k) * 3); c.font = `${f}px ${FONTE}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = f * .3; c.strokeStyle = TINTA; c.strokeText(a.s, a.q[0], yy); c.fillStyle = a.cor; c.fillText(a.s, a.q[0], yy); c.globalAlpha = 1; }
       else if (a.tipo === 'brasa') { a.q[0] += a.v[0] * dt; a.q[1] += a.v[1] * dt; a.v[1] -= S * 2 * dt; c.fillStyle = a.cor; c.beginPath(); c.arc(a.q[0], a.q[1], S * .04 * (1 - k), 0, 7); c.fill(); }
       else if (a.tipo === 'onda') { c.strokeStyle = a.cor; c.lineWidth = S * .12 * (1 - k); c.beginPath(); c.arc(a.q[0], a.q[1], S * (.2 + k * 2.6), 0, 7); c.stroke(); }
       else if (a.tipo === 'linhas') { c.strokeStyle = TINTA; c.globalAlpha = 1 - k; c.lineWidth = 3 * S / 110; for (const g of a.g) { const r0 = Math.max(W, H) * (.35 + k * .1); c.beginPath(); c.moveTo(a.q[0] + Math.cos(g) * r0, a.q[1] + Math.sin(g) * r0); c.lineTo(a.q[0] + Math.cos(g) * r0 * 2, a.q[1] + Math.sin(g) * r0 * 2); c.stroke(); } c.globalAlpha = 1; }
@@ -247,6 +249,7 @@ export function criarCena(cv) {
       parts.push({ tipo: 'raio', q, t: 0, d: .4, cor: AMARELO, n: 16, g: 0 });
       textos.push({ s: 'MEGA SMASH!', t: 0, d: 1.6, tam: .72, cor: AMARELO, lado: l, ambos: true, g: -.08 });
     },
+    rotulo(p, s, cor) { const q = pr(p.x, p.y, (p.z || 0) + .3); parts.push({ tipo: 'rotulo', q: [lim(q[0], S * .9, W - S * .9), q[1]], s, cor: cor || BRANCO, t: 0, d: .75 }); },
     impacto(p) {
       const q = pr(p.x, p.y); this.tremer(2.6); zoom = calmo ? 0 : 3.5; this.piscar('#ff3b1f', .75);
       if (!calmo) for (let i = 0; i < 18; i++) parts.push({ tipo: 'brasa', q: [...q], v: [(Math.random() - .5) * S * 5, -Math.random() * S * 3.5], t: 0, d: .5, cor: i % 2 ? AMARELO : '#ff3b1f' });

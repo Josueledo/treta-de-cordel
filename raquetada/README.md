@@ -1,4 +1,4 @@
-# Raquetada
+# Tênis de mesa stick
 
 Tênis de mesa de bonecos palito para dois jogadores: no mesmo aparelho (uma mesa só, sem dividir a tela), online por código ou link, ou contra o computador.
 

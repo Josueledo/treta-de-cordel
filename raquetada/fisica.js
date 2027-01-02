@@ -19,13 +19,13 @@ export const raq = id => RAQUETES[id] || RAQUETES.classica;
 export const janelaPerf = id => JANELA.perfeito * raq(id).controle;
 export const janelaMega = id => JANELA.perfeito * raq(id).controle * raq(id).smash;
 export const zMega = id => .4 - (raq(id).smash - 1) * .16;
-export const CARGA = .34;
+export const CARGA = .5; // tempo segurando até a força máxima
 export const RITMO = .76; // o tempo do jogo corre mais devagar que o relógio
 const mix = (a, b, k) => a + (b - a) * k, lim = (v, a, b) => Math.max(a, Math.min(b, v));
 export { mix, lim };
 
 // Força pela duração do botão: enche em CARGA e murcha se segurar demais.
-export const forca = s => s < CARGA ? s / CARGA : s < .8 ? 1 : Math.max(.45, 1 - (s - .8) * 1.3);
+export const forca = s => s < CARGA ? .08 + .92 * s / CARGA : s < 1.05 ? 1 : Math.max(.45, 1 - (s - 1.05) * 1.2);
 
 const em = (s, t) => ({ x: s.x + s.vx * t + s.ax * t * t / 2, y: s.y + s.vy * t, z: s.z + s.vz * t - s.g * t * t / 2 });
 const cai = (s, piso) => { const d = s.vz * s.vz + 2 * s.g * (s.z - piso); return d < 0 ? 0 : (s.vz + Math.sqrt(d)) / s.g; };
@@ -51,8 +51,8 @@ export function golpear(e) {
   if (balao) {
     nome = 'balao'; efeito = .1; g = 5; ty = .82 + .3 * Math.max(0, e.ay); tx = lim(tx * .6, -.55, .55); T = .9 + .12 * (1 - pow);
   } else if (e.g === 'drive') {
-    efeito = (.45 + .55 * pow) * R.efeito; g = 5 * (1 + .4 * efeito); ty = .98 + .24 * e.ay;
-    T = mix(.64, .39, pow) * (perfeito ? .93 : 1) * pressa / R.vel;
+    efeito = (.3 + .7 * pow) * R.efeito; g = 5 * (1 + .4 * efeito); ty = .9 + .12 * pow + .22 * e.ay; ax = e.ax * .45 * R.efeito;
+    T = mix(.76, .36, pow) * (perfeito ? .93 : 1) * pressa / R.vel;
     // bola alta + força máxima + tempo perfeito = mega smash
     if (!e.saque && z > zMega(e.rq) && e.pow >= .95 && q <= janelaMega(e.rq) && e.est < .6) { nome = 'mega'; T *= .38; g *= 2.6; ax = e.ax * 1.5; efeito = 1.6; }
     else if (!e.saque && z > .36) { nome = 'smash'; T *= .8; }
@@ -60,7 +60,7 @@ export function golpear(e) {
     err = inc < 0 ? inc * 1.0 * (1 - .9 * pow) : inc * .12;
   } else if (e.g === 'corte') {
     efeito = -(.5 + .5 * pow) * R.efeito; g = 3.9; ty = 1.0 + .24 * e.ay; ax = e.ax * .7 * R.efeito;
-    T = mix(.88, .68, pow) * pressa / R.vel;
+    T = mix(.98, .64, pow) * pressa / R.vel;
     if (inc > 0) { ty -= .25; err = inc * (perfeito ? .08 : .42); }
   } else {
     efeito = -.25 * R.efeito; g = 4.6; ty = .5 + .16 * e.ay; T = mix(.6, .5, pow) / Math.sqrt(R.vel);

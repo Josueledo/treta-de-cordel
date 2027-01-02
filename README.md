@@ -11,4 +11,4 @@ Para jogar: abra a página, toque em **Jogar online → Criar sala** e mande o c
 
 ## Também aqui
 
-- [Raquetada](raquetada/): tênis de mesa de bonecos palito, online ou no mesmo aparelho
+- [Tênis de mesa stick](raquetada/): bonecos palito, online ou no mesmo aparelho
